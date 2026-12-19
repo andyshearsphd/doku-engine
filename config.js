@@ -1,0 +1,200 @@
+/*
+ * GAME SETTINGS (template)
+ * ------------------------------------------------------------
+ * This is the file you edit to make a new game. Everything is optional: delete any line and the
+ * engine uses a built in default. Words, critters, colors and the name all live here.
+ * The drawings live in critters.js. Photos and sounds go in the assets folder.
+ *
+ * After editing, save and refresh the page.
+ */
+window.CONFIG = {
+
+  /* Your game's own version. Bump it each time you push. */
+  build: "v1",
+
+  /* ---------- Name ---------- */
+  title: "My Doku",
+  subtitle: "Hosted by Blob",
+  /*
+   * The seed decides every puzzle, and together with the title it names the saved progress on the phone.
+   * Once a game is in someone's hands, never change the seed or the title.
+   */
+  seed: "my-doku-2026",
+
+  /* ---------- Colors ---------- */
+  theme: {
+    background: "#fff1f8",
+    ink: "#3b2f4a",        // text, outlines and thick region borders
+    accent: "#ff5fa2",     // headings
+    accent2: "#ffd84d",    // stars and highlights
+    card: "#ffffff",       // popup background
+    gradient: ["#fff1f8", "#f1ecff", "#e3f8ff"],   // the soft background
+    candy: ["#ff7eb6", "#ffa94d", "#ffc61a", "#3ddbc0", "#58c9ff", "#a07bff"],   // title letters and level buttons
+    /* One color per board region. Needs at least 10 colors (the biggest board). */
+    palette: ["#ff9ab5", "#ffc27a", "#ffe66d", "#8ee4a4", "#6ee7f0", "#5aa0ff", "#a672ee", "#ff9de6", "#f2b88a", "#7edcc1"],
+    font: 'ui-rounded, "SF Pro Rounded", -apple-system, system-ui, "Helvetica Neue", sans-serif',
+    fontFile: "",
+    icon: "assets/icon.png"   // home screen icon, 180x180
+  },
+
+  icons: {
+    life: "🐟", hint: "💡", undo: "↩", mark: "×",
+    confetti: ["🐾", "💖", "✨", "🐟", "⭐"],
+    floaters: ["🐾", "✨", "💖", "⭐"]
+  },
+
+  /* ---------- The critters ---------- */
+  /*
+   * One critter per board region, going around the list in order.
+   *   name:  shown in the win popup
+   *   art:   a drawing id from critters.js (or leave out and use image or color)
+   *   image: a photo for this critter instead of a drawing
+   *   color: used only by the plain fallback drawing
+   *   line:  optional extra sentence in the win popup (used when the host is off)
+   */
+  cats: [
+    { name: "Blob", art: "blob", color: "#ffb36b", image: "", line: "" },
+    { name: "Mint", art: "mint", color: "#8ee4a4", image: "", line: "" },
+    { name: "Sky",  art: "sky",  color: "#8fc4ff", image: "", line: "" },
+    { name: "Plum", art: "plum", color: "#c9a6f2", image: "", line: "" }
+  ],
+  photoShape: "rounded",
+
+  /* ---------- The host ---------- */
+  /*
+   * The host is the big animated critter on the home screen and the face next to the board.
+   * Moments: welcome, start, daily, back, place, mark, wrong, hint, undo, idle, win, lose.
+   * Each moment takes a list of lines, picked at random. A moment with no lines is skipped.
+   * Guests are other critters that sometimes speak instead of the host.
+   */
+  host: {
+    enabled: true,
+    name: "Blob",
+    art: "blob",
+    images: [],
+    photoChance: 0.3,
+    hostChance: 0.45,
+    lines: {
+      welcome: ["Hi! Ready to play?", "Welcome back!"],
+      start: ["Here we go.", "Let's do this."],
+      daily: ["Today's puzzle!", "A fresh one for today."],
+      back: ["Where were we?", "Back at it."],
+      place: ["Nice one.", "That fits."],
+      mark: ["Good thinking.", "Rule it out."],
+      wrong: ["Oops.", "Not there."],
+      hint: ["Here's a nudge.", "Look closely."],
+      undo: ["No problem.", "Take it back."],
+      idle: ["Still thinking?", "Take your time."],
+      win: ["You did it!", "Perfect."],
+      lose: ["Next time!", "So close."]
+    },
+    guests: [
+      {
+        name: "Mint", art: "mint",
+        lines: {
+          welcome: ["Hey there."], start: ["Good luck."], win: ["Nicely done."], lose: ["Try again."], wrong: ["Hmm, no."]
+        }
+      }
+    ]
+  },
+
+  /* ---------- Sounds ---------- */
+  /*
+   * Each critter's voice is synthesized from these numbers. Keys are lowercase names.
+   *   f: pitch in Hz   d: length in seconds   g: loudness   bend: how far the pitch swoops
+   * sadVoices: who sometimes cries out when you place a wrong critter.
+   */
+  audio: {
+    voices: {
+      "default": { f: 600, d: 0.35, g: 1, bend: 1.25 },
+      blob: { f: 600, d: 0.35, g: 1, bend: 1.25 },
+      mint: { f: 480, d: 0.3, g: 1.2, bend: 1.2 }
+    },
+    sadVoices: ["blob", "mint"]
+  },
+
+  /* ---------- Cameos (optional) ---------- */
+  /*
+   * After a round, each cameo has this chance (0.01 = 1 percent) to take over the speech bubble.
+   * Test one by opening the page with #hash on the end, for example index.html#sky
+   */
+  cameos: [
+    // { name: "Sky", art: "sky", chance: 0.01, hash: "sky", line: "I was not supposed to be here." }
+  ],
+
+  /* ---------- Rare critter on the board (optional) ---------- */
+  /*
+   * Very rarely a region shows this critter instead of a normal one. It is never the first or last
+   * one found, and the host reacts with "line". Words between stars come out bold.
+   */
+  rare: {
+    enabled: false,
+    name: "Plum",
+    art: "plum",
+    chance: 0.001,
+    hash: "rare",
+    line: "Wait, *you* are on the board?!"
+  },
+
+  /* ---------- About page (optional) ---------- */
+  about: {
+    photo: "",
+    caption: "",
+    paragraphs: ["This game was made with doku-engine.", "Edit this text in config.js."]
+  },
+
+  rules: {
+    allowDiagonalTouch: false,
+    lives: 3, hints: 1, hintCap: 3,
+    autoMarks: false,
+    controls: "cycle",     // "cycle" (tap, tap again) or "double"
+    unlockAll: false       // true opens every level, handy while testing
+  },
+
+  /* ---------- Words ---------- */
+  text: {
+    play: "Play", continueGame: "Continue", daily: "Daily puzzle", levels: "Levels",
+    settings: "Settings", help: "How to play",
+    winTitle: "You did it!", loseTitle: "Out of lives!", loseText: "",
+    next: "Next level", retry: "Try again", backToLevels: "Levels",
+    loading: "Setting up the board...",
+    celebrate: "{name} approves.",
+    howTo: [
+      "Place exactly one critter in every row.",
+      "Place exactly one critter in every column.",
+      "Place exactly one critter in every colored region.",
+      "Tap a square to mark where a critter can not be. Tap again to place one."
+    ],
+    noTouch: "Critters can not touch each other, not even at the corners.",
+    tipCycle: "Tap to mark {mark}, tap again for a critter",
+    tipDouble: "Tap to mark {mark}, double tap to place a critter",
+    combo: ["", "", "Nice!", "Great!", "Awesome!", "Wonderful!", "Amazing!", "UNREAL!"]
+  },
+
+  /* ---------- Levels ---------- */
+  /*
+   * Leave "levels" out to get the built in climb (12 levels, 4x4 up to 10x10), and after the last
+   * written level the engine keeps generating new ones forever.
+   * To write your own, each level looks like:
+   *   { size: 6, starter: false, maxTier: 3, title: "Level 5", message: "Shown when cleared", image: "" }
+   * size 4 to 10, starter gives one free critter, maxTier 1 (easiest) to 4 (hardest).
+   */
+
+  daily: { enabled: true, size: 7, messages: [] },
+
+  /* ---------- Milestone screens ---------- */
+  finale: {
+    every: 100,                         // a screen after every 100 levels cleared. 0 turns it off
+    hash: "finale",                     // open index.html#finale to preview it
+    buttonLabel: "A little something",
+    title: "You Won!",
+    sub: "(or at least you beat {n} levels)",
+    quote: "You are a champion.",
+    more: "I know you will want to play more.",
+    playOn: "Play on"
+  },
+  /* Bigger milestones override the finale. Each can set art (a critter) and name. */
+  milestones: [
+    // { every: 1000, hash: "big", art: "plum", name: "Plum", quote: "One thousand levels!" }
+  ]
+};
