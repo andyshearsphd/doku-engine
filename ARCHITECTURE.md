@@ -1,0 +1,78 @@
+# doku-engine architecture
+
+A code map so a change can be made without reading every file. Section names below match the `/* ===== ... ===== */` comments in `engine/doku.js`. Line numbers are left out on purpose because they drift; search for the function name.
+
+## Load order (each game's `index.html`)
+
+1. `config.js` sets `window.CONFIG` (the game's settings, merged over `DEFAULTS` in `doku.js`)
+2. `critters.js` sets `window.CRITTERS` (`art`: id to drawing function, `background`: list of ids)
+3. `engine/version.js` sets `window.DOKU_ENGINE_VERSION`
+4. `engine/engine.js` sets `window.Engine` (pure puzzle logic, no DOM, also works in Node)
+5. `engine/shell.js` inserts the page markup into `<body>` (all screens and overlays)
+6. `engine/doku.js` runs the game inside one IIFE. Nothing in it is reachable from outside except the globals `Engine`, `CONFIG`, `CRITTERS`.
+
+`engine/doku.css` is linked in the `<head>` with `?v=<engine version>` to bust caches.
+
+## engine/engine.js (puzzle logic)
+
+Exports: `hashString(s)`, `rng(seed)`, `generate(n, opts)`, `solveCount`, `logicSolve`, `blockedBy`.
+
+- `generate(n, {seed, allowDiag, starter, maxTier})` returns a puzzle `{n, reg, sol, starter, sizes, ...}`. `reg[r][c]` is the region index of a cell. `sol[r]` is the column of the critter in row `r`. `starter` is always computed as `{r, c}` (a cell in the smallest region); the game only gives it free when the level has `starter: true`. `maxTier` 1 to 4 is how hard the logic may be (see CUSTOMIZE notes in the games).
+- Same seed gives the same puzzle on every device. Every puzzle is verified to have exactly one solution and to be solvable by the logic tiers.
+- Cell index everywhere in the UI is `row * n + col`.
+
+## engine/doku.js (the game), in file order
+
+| Section | What lives there |
+| --- | --- |
+| settings with built in defaults | `DEFAULT_LEVELS`, `DEFAULTS` (the full list of config keys with defaults), `merge()` (objects merge, arrays replace), `C` (merged config), `SKEY`, `art()`, `emph()`, `eggRoll()` (cameos) |
+| small helpers | `$`, `esc`, `nl`, `fmt`, `dateKey`, `dayNumber`, `candy(i)`, then the theme and background floater setup |
+| saved progress | `S` (saved state) and `persist()` |
+| critter pictures | `svgCat(color)` plain fallback face, `catHtml(cat)`, `RARE`/`OLLIE` (the rare critter), `catForRegion(g)` |
+| sound | WebAudio synth: `actx`, `blip`, `bell`, `coin`, `buzz`, `VOICES`, `meow(who, sad)`, `sfx` (tap, mark, ding, hint, undo, bad, win, lose, cat) |
+| the host | `speak(kind)` picks who talks (host or a guest) and a line, `say()` (in game bubble), `heroSay()` (home screen), `avatarMix()`, `polaroid()` |
+| puzzle cache | `getPuzzle(key, size, opts)` builds the seed signature, caches in memory and localStorage. `levelCfg(i)` merges a level over the endless fallback |
+| screens | `show(id)`, `openOv/closeOv`, `renderHome`, `renderLevels`, `levelTotal`, `unlocked`, timer helpers |
+| game state | `startLevel`, `startDaily`, `newGame` (creates `G`), `saveCur`, `buildBoard`, `paintCell`, effects (`fxBurst`, `sweepFx`, `comboPop`, `cannons`), `recomputeAuto`, `undo`, `onCell`, `setState`, `tryCat`, `useHint`, `checkWin` |
+| win and lose | `win()` builds the popup, `bindWin`, `lose()`, `confetti()` |
+| finale | `finaleDef(n)` picks the milestone, `openFinale(n)` |
+| help and settings | `openHelp`, `renderSettings` |
+| wiring | button handlers, swipe to mark, test hash handling at the very end |
+
+## Config keys (all read in `doku.js`, defaults in `DEFAULTS`)
+
+`title, subtitle, seed, build, theme{background, ink, accent, accent2, card, gradient, candy, palette, font, fontFile, icon}, icons{life, hint, undo, mark, confetti, floaters}, cats[{name, art, color, image, sound, line}], photoShape, host{enabled, name, art, images, photoChance, hostChance, lines{moment: []}, guests[{name, art, images, lines}]}, audio{voices{lowername: {f,d,g,bend}}, sadVoices[]}, cameos[{name, art, image, chance, hash, line}], rare{enabled, name, art, color, image, chance, hash, line}, rules{allowDiagonalTouch, lives, hints, hintCap, autoMarks, controls, unlockAll}, about{photo, caption, paragraphs[]}, text{...button words, howTo, noTouch, tipCycle, tipDouble, combo[]}, levels[{size, starter, maxTier, title, message, image}], daily{enabled, size, messages[]}, finale{every, hash, buttonLabel, title, sub, quote, more, playOn, art, name}, milestones[{every, hash, art, name, + any finale field}]`
+
+Host moments: welcome, start, daily, back, place, mark, wrong, hint, undo, idle, win, lose.
+
+## Behavior worth knowing
+
+- **Cell states** in `G.cells`: 0 empty, 1 player X, 2 critter, 3 auto mark, 4 known wrong (red X, costs a life).
+- **Controls:** `cycle` (tap marks, tap again places) or `double` (tap marks, double tap places). Tapping a placed critter does nothing. Swipe only marks and erases X's. Undo can remove critters.
+- **Combos:** `G.credit` stops combo farming (each cell scores once).
+- **Levels:** written levels first, then endless generated ones (`size` alternates 9 and 10, `maxTier` 4). The Levels screen grows with progress (`levelTotal`). Level `i` unlocks when `S.done[i-1]` exists, unless `rules.unlockAll`.
+- **Puzzle seed signature:** `[seed, 'L'+idx, size, starter?1:0, maxTier, allowDiag?1:0, 'v1']` for levels, `'D'+date` for the daily. Changing any of these changes puzzles.
+- **Rare critter:** `G.ollie` is -1 (none), -2 (pending) or a region index. It is assigned only when at least 2 and fewer than n critters are on the board, so it is never the first or last found. (The field name `ollie` is kept for save compatibility.)
+- **Cameos:** `eggRoll()` is called after a round in `win()` and `lose()`; the chances add up in list order.
+- **Milestones:** after beating level `n-1` where `finaleDef(n)` is set, the win button opens the milestone screen. Biggest matching `every` wins. A milestone with `art` shows that critter (with a name tag) even if the host is off.
+- **Test hashes:** `FORCE` reads `location.hash` once. It forces a cameo, the rare critter, or opens a milestone screen (the `hash` values from config).
+- **Build stamps:** `<html data-build>` is the game's `config.build`, `<html data-engine>` is the engine version.
+
+## Saved data (localStorage)
+
+- Key `SKEY = 'cat-puzzle-' + hashString(seed + '|' + title).toString(36)`. The prefix is fixed on purpose so existing saves keep working. Never change `seed` or `title` of a shipped game.
+- Value `S`: `{done: {idx: {t, stars}}, daily: {date: {t, stars}}, bank, sound, auto, patterns, controls, cur}`. `cur` is the game in progress `{kind, idx|date, cells, lives, hints, hintsUsed, mistakes, elapsed, credit, ollie}`.
+- Puzzle cache keys `SKEY + '-p-' + hash` hold generated puzzles.
+
+## CSS and markup
+
+- Screens are `<section class="screen">`: `#home #levels #game #about #finale`. Overlays are `.overlay`: `#ovWin #ovLose #ovHelp #ovSettings #loading`. All in `engine/shell.js`.
+- Class names `rue-anim`, `r-head`, `r-eye`, `r-pupil`, `r-earL`, `r-star`, `.nm.rue`, `.who.rue` are historic names from Ruedoku. They apply to any host and any critter drawing. Do not rename them without a coordinated change in every game's `critters.js`.
+- Colors come from CSS variables set at runtime from `theme` (`--bg --ink --accent --accent2 --card --font`). Region colors come from `theme.palette`.
+- Board scales to the screen; layouts are tuned for portrait phones (verified at 402x874, 393x852, 375x667).
+
+## Rules for changing the engine
+
+1. Engine code never contains game specific names, text or art. If a game needs something different, add a config option with a default that does nothing.
+2. A change that could alter an existing game's look or puzzles must be proved harmless with `tests/screens.js` (see README): build the old and new, compare screenshots pixel by pixel.
+3. Cut a release with `tools/release.sh X.Y.Z` after updating `CHANGELOG.md`, and push main and the tag. Games update only when asked, with `tools/update-engine.sh`.

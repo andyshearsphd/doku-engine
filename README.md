@@ -6,6 +6,8 @@ It is plain HTML, CSS and JavaScript with no build step, made for phones (portra
 
 **Current version: v1.0.0** (see `CHANGELOG.md` and the git tags). The first game built on it is [Ruedoku](https://github.com/andyshearsphd/Ruedoku).
 
+Working on the engine itself? Read `CLAUDE.md` and `ARCHITECTURE.md` first. They hold the code map, the saved data format and the change rules.
+
 ## The idea
 
 The engine is a template. A game is the engine plus three things you fill in:
@@ -89,6 +91,9 @@ engine/
   doku.css        the styles
   shell.js        the page markup
   version.js      the engine version stamp
+ARCHITECTURE.md   code map, config keys, saved data, change rules
+CLAUDE.md         read-first notes for working on the engine
+CHANGELOG.md      release notes
 tools/            new-game.sh, update-engine.sh, release.sh
 tests/screens.js  screenshot run for regression checks
 ```
