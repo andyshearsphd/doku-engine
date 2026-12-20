@@ -187,7 +187,7 @@ button { font-family: inherit; font-weight: 800; color: inherit; border: 0; back
 #finale p { font-size: 19px; line-height: 1.4; max-width: 360px; }
 #finale img.fpic { width: 100%; max-width: 360px; max-height: 42vh; object-fit: cover; border-radius: 22px; border: 3px solid var(--ink); box-shadow: 0 6px 0 var(--ink); margin: 8px 0; }
 
-.confetti.fin { z-index: 1; }
+.confetti.fin, .piece.fin { z-index: 1; }
 .confetti { position: fixed; top: -40px; font-size: 26px; animation: fall linear forwards; z-index: 50; pointer-events: none; }
 
 /* Rue's cartoon animation (only on the animated version) */

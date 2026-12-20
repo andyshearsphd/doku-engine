@@ -29,7 +29,7 @@ Exports: `hashString(s)`, `rng(seed)`, `generate(n, opts)`, `solveCount`, `logic
 | small helpers | `$`, `esc`, `nl`, `fmt`, `dateKey`, `dayNumber`, `candy(i)`, then the theme and background floater setup |
 | saved progress | `S` (saved state) and `persist()` |
 | critter pictures | `svgCat(color)` plain fallback face, `catHtml(cat)`, `RARE`/`OLLIE` (the rare critter), `catForRegion(g)` |
-| sound | WebAudio synth: `actx`, `blip`, `bell`, `coin`, `buzz`, `VOICES`, `meow(who, sad)`, `sfx` (tap, mark, ding, hint, undo, bad, win, lose, cat) |
+| sound | WebAudio synth: `audioSessionType` (iPhone audio session: "playback" while Sound is on so the ringer switch does not mute it, "ambient" when off), `actx`, `blip`, `bell`, `coin`, `buzz`, `VOICES`, `meow(who, sad)`, `sfx` (tap, mark, ding, hint, undo, bad, win, lose, cat) |
 | the host | `speak(kind)` picks who talks (host or a guest) and a line, `say()` (in game bubble), `heroSay()` (home screen), `avatarMix()`, `polaroid()` |
 | puzzle cache | `getPuzzle(key, size, opts)` builds the seed signature, caches in memory and localStorage. `levelCfg(i)` merges a level over the endless fallback |
 | screens | `show(id)`, `openOv/closeOv`, `renderHome`, `renderLevels`, `levelTotal`, `unlocked`, timer helpers |
@@ -47,7 +47,7 @@ Host moments: welcome, start, daily, back, place, mark, wrong, hint, undo, idle,
 
 ## Behavior worth knowing
 
-- **Smart wrap:** `glueLine()` joins words of 1 to 2 letters to the next word with non breaking spaces and joins the last two words. `swrap(s, f)` builds the HTML: a text with several sentences becomes `<span class="sn">` inline blocks (CSS `.sn`) so lines break between sentences. All player facing text goes through `swrap()` (bubbles, messages, milestone, About, Help). `text.smartWrap: false` turns it off. Exposed as `window.DokuText` for tests. Do not name a function `sw`: the swipe code declares `var sw`.
+- **Smart wrap:** `glueLine()` joins words of 1 to 2 letters to the next word with non breaking spaces and joins the last two words. `swrap(s, f)` builds the HTML: a text with several sentences becomes `<span class="sn">` inline blocks (CSS `.sn`) so lines break between sentences. All player facing text goes through `swrap()` (bubbles, messages, milestone, About), except the Help list, which uses `glue()` only so an item with two sentences flows as one balanced paragraph. `text.smartWrap: false` turns it off. Exposed as `window.DokuText` for tests. Do not name a function `sw`: the swipe code declares `var sw`.
 
 - **Cell states** in `G.cells`: 0 empty, 1 player X, 2 critter, 3 auto mark, 4 known wrong (red X, costs a life).
 - **Controls:** one scheme for every game. A single tap puts an X on the square at once. A second tap within `rules.doubleTapMs` (default 450) on a square just marked swaps the X for a critter try (the double tap). Tapping an older X removes it at once, and a second tap within the window brings it back and makes the critter try (so a double tap on any square is a guess). `G.pendingTap` remembers the last mark `{i, t, marked, prev}`. Tapping a placed critter does nothing. Swipe only marks and erases X's. Undo can remove critters. There is no controls setting (old saved `controls` values are ignored).

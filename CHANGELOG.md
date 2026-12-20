@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.6.2 (2026-12-20)
+
+- Fix: on the milestone screens (every 100 levels, and bigger ones), the paper confetti burst now flies behind the quote, the words and the buttons, like the falling confetti already did. It used to cover the quote for its first two seconds.
+- Fix: on iPhone (iOS 17 and later) the sounds now play with the ringer switched off. The page asks for the "playback" audio session while Sound is on; that also pauses other playback, such as music, while the game makes sounds. With Sound off in Settings the page uses "ambient" and leaves other audio alone. Could not be heard or tested on a real iPhone here.
+- Fix: in the Help list, an item with two sentences now flows as one balanced paragraph instead of breaking each sentence on its own, so the last line no longer breaks oddly after a few words.
+
 ## 1.6.1 (2026-12-19)
 
 - The How to play text and the tip under the board are reworded to sound natural ("Every row gets exactly one critter. Every column gets one too. So does every colored region."). Wording only, in the engine defaults and the template `config.js`.

@@ -217,7 +217,13 @@ C.cats.forEach(function (c) { if (c.image) { var im = new Image(); im.src = c.im
 
 /* ================= sound ================= */
 var ac = null, fileCache = {};
+/* iPhone: the default audio session is silenced by the ringer switch. "playback" lets the sounds play with the
+   ringer off (iOS 17 and later). It also pauses other playback such as music, so with Sound off the page goes back to "ambient". */
+function audioSessionType() {
+  try { if (navigator.audioSession) navigator.audioSession.type = S.sound ? 'playback' : 'ambient'; } catch (e) { }
+}
 function actx() {
+  audioSessionType();
   try {
     if (!ac) { var A = window.AudioContext || window.webkitAudioContext; if (A) ac = new A(); }
     if (ac && ac.state === 'suspended') ac.resume();
@@ -674,16 +680,17 @@ function comboPop(n) {
   $('.frame').appendChild(d); setTimeout(function () { d.remove(); }, 1050);
 }
 function screenFlash() { var f = document.createElement('div'); f.className = 'screenflash'; document.body.appendChild(f); setTimeout(function () { f.remove(); }, 750); }
-function cannons() {
+/* cannons(inFinale): paper confetti from both sides. On a milestone screen it goes behind the words and buttons. */
+function cannons(inFinale) {
   var cols = C.theme.candy || ['#ff7eb6', '#ffd84d', '#3ddbc0', '#58c9ff', '#a07bff'];
   for (var side = 0; side < 2; side++) for (var k = 0; k < 40; k++) {
-    var p = document.createElement('span'); p.className = 'piece';
+    var p = document.createElement('span'); p.className = 'piece' + (inFinale ? ' fin' : '');
     p.style.background = cols[(k + side) % cols.length];
     p.style.left = (side ? 97 : 3) + 'vw'; p.style.top = '78vh';
     p.style.setProperty('--dx', (side ? -1 : 1) * (60 + Math.random() * 190) + 'px');
     p.style.setProperty('--dy', -(260 + Math.random() * 380) + 'px');
     p.style.animationDelay = (Math.random() * .25) + 's';
-    document.body.appendChild(p);
+    (inFinale ? $('#finale') : document.body).appendChild(p);
     setTimeout((function (x) { return function () { x.remove(); }; })(p), 3000);
   }
 }
@@ -923,7 +930,7 @@ function openFinale(n) {
   var showHost = hostOn || special;
   var fh = $('#finaleHost'); fh.innerHTML = showHost ? art(special ? def.art : HOST_ART, true) : ''; fh.style.display = showHost ? '' : 'none';
   $('#finaleSay').style.display = showHost ? '' : 'none';
-  show('finale'); sfx.win(); cannons(); screenFlash();
+  show('finale'); sfx.win(); cannons(true); screenFlash();
   for (var b = 0; b < 6; b++) setTimeout(function () { confetti(true); }, b * 250);
   clearInterval(finaleTimer);
   finaleTimer = setInterval(function () { if (current !== 'finale') { clearInterval(finaleTimer); return; } confetti(true); }, 650);
@@ -933,7 +940,7 @@ function openFinale(n) {
 function openHelp() {
   var rules = C.text.howTo.slice();
   if (!ALLOW_DIAG) rules.splice(Math.min(3, rules.length), 0, C.text.noTouch);
-  $('#helpSheet').innerHTML = '<h2>' + esc(C.text.help) + '</h2><ul>' + rules.map(function (r) { return '<li>' + swrap(r) + '</li>'; }).join('') +
+  $('#helpSheet').innerHTML = '<h2>' + esc(C.text.help) + '</h2><ul>' + rules.map(function (r) { return '<li>' + esc(glue(r)) + '</li>'; }).join('') +
     '</ul><button class="btn" id="helpOk">OK</button>';
   openOv('ovHelp');
   $('#helpOk').onclick = function () { closeOv('ovHelp'); };
@@ -951,7 +958,7 @@ function renderSettings() {
     '<div class="row">Patterns<button class="toggle ' + (S.patterns ? 'on' : '') + '" id="tgPat">' + (S.patterns ? 'On' : 'Off') + '</button></div>' +
     '<div class="row">Reset progress<button class="toggle" id="tgReset" style="' + (resetArmed ? 'background:#ff6b6b;color:#fff' : '') + '">' + (resetArmed ? 'Tap to confirm' : 'Reset') + '</button></div>' +
     '<button class="btn" id="setOk" style="margin-top:14px">OK</button>';
-  $('#tgSound').onclick = function () { S.sound = !S.sound; persist(); renderSettings(); };
+  $('#tgSound').onclick = function () { S.sound = !S.sound; persist(); audioSessionType(); renderSettings(); };
   $('#tgAssist').onclick = function () { S.auto = !S.auto; persist(); renderSettings(); if (G && !G.over) recomputeAuto(); };
   $('#tgPat').onclick = function () { S.patterns = !S.patterns; persist(); applyPatterns(); renderSettings(); };
   $('#tgReset').onclick = function () {
