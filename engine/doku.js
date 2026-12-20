@@ -94,6 +94,14 @@ function eggRoll() {
   return { name: e.name, t: e.line, isRue: false, face: function () { return e.image ? '<img src="' + esc(e.image) + '" alt="" draggable="false">' : art(e.art, false); } };
 }
 
+/* the rare critter speaks on the end screens of a level where it showed up on the board (rare.winLines, rare.loseLines) */
+function rareSpeaker(kind) {
+  var lines = RARE && RARE.enabled && RARE[kind + 'Lines'];
+  if (!lines || !lines.length || !G || !(G.ollie >= 0)) return null;
+  var t = lines[Math.floor(Math.random() * lines.length)];
+  return { name: RARE.name, t: t, isRue: false, face: function () { return RARE.image ? '<img src="' + esc(RARE.image) + '" alt="" draggable="false">' : art(RARE.art, false); } };
+}
+
 /* ================= small helpers ================= */
 function $(s) { return document.querySelector(s); }
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -856,7 +864,7 @@ function win() {
   if (img) h += '<img class="winpic" src="' + esc(img) + '" alt="">';
   if (msg) h += '<p>' + swrap(msg) + '</p>';
   if (hostOn) {
-    var spk = eggRoll() || speak('win'); winWho = spk && spk.name;
+    var spk = rareSpeaker('win') || eggRoll() || speak('win'); winWho = spk && spk.name;
     if (spk) h += polaroid(spk.face(), spk.name) + '<div class="bubble up">' + swrap(spk.t) + '</div>';
   } else {
     h += '<div class="catpic">' + catHtml(cat) + '</div><p class="meta">' + esc(C.text.celebrate.replace('{name}', cat.name)) + (cat.line ? '<br>' + esc(cat.line) : '') + '</p>';
@@ -890,7 +898,7 @@ function bindWin(isLast) {
 }
 function lose() {
   pauseTimer(); G.over = true; S.cur = null; persist(); sfx.lose();
-  $('#loseSheet').innerHTML = '<h2>' + esc(C.text.loseTitle) + '</h2>' + (hostOn ? (function () { var sl = eggRoll() || speak('lose'); loseWho = sl && sl.name; return sl ? '<div class="catpic wobble" style="width:120px;height:120px">' + sl.face() + '</div><div style="margin:2px 0 8px">' + nameTag(sl) + '</div><div class="bubble up">' + swrap(sl.t) + '</div>' : ''; })() : '') + (C.text.loseText ? '<p>' + esc(C.text.loseText) + '</p>' : '') +
+  $('#loseSheet').innerHTML = '<h2>' + esc(C.text.loseTitle) + '</h2>' + (hostOn ? (function () { var sl = rareSpeaker('lose') || eggRoll() || speak('lose'); loseWho = sl && sl.name; return sl ? '<div class="catpic wobble" style="width:120px;height:120px">' + sl.face() + '</div><div style="margin:2px 0 8px">' + nameTag(sl) + '</div><div class="bubble up">' + swrap(sl.t) + '</div>' : ''; })() : '') + (C.text.loseText ? '<p>' + esc(C.text.loseText) + '</p>' : '') +
     '<button class="btn" id="loseRetry">' + esc(C.text.retry) + '</button><button class="btn alt" id="loseBack">' + esc(C.text.backToLevels) + '</button>';
   setTimeout(function () {
     openOv('ovLose'); if (loseWho) meow(loseWho, true);
@@ -921,7 +929,7 @@ var finaleN = 100;
 function finaleDef(n) {
   var best = null, i, m;
   var ms = C.milestones || [];
-  for (i = 0; i < ms.length; i++) { m = ms[i]; if (m.every > 0 && n > 0 && n % m.every === 0 && (!best || m.every > best.every)) best = m; }
+  for (i = 0; i < ms.length; i++) { m = ms[i]; if (m.every > 0 && n > 0 && n % m.every === (m.offset || 0) && (!best || m.every > best.every)) best = m; }
   if (best) return merge(C.finale, best);
   if (C.finale.every > 0 && n > 0 && n % C.finale.every === 0) return C.finale;
   return null;
@@ -1099,6 +1107,6 @@ document.addEventListener('click', function (e) { if (e.target.closest && e.targ
 show('home');
 if (FORCE) {
   var fm = [C.finale].concat(C.milestones || []).filter(function (m) { return m.hash && m.every > 0 && String(m.hash).toLowerCase() === FORCE; })[0];
-  if (fm) { FORCE = ''; openFinale(fm.every); }
+  if (fm) { FORCE = ''; openFinale(fm.offset ? fm.offset : fm.every); }
 }
 })();

@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.8.0 (2026-12-20)
+
+Two new options. Both default to doing nothing, so existing games look and play as before.
+
+- `rare.winLines` and `rare.loseLines`: on a level where the rare critter showed up on the board, it speaks on the win screen or the lose screen, picking one of these lines at random. It takes the place of the usual speaker.
+- Milestone `offset`: a milestone matches a level count where `count % every === offset` (default 0). `{ every: 500, offset: 250 }` is levels 250, 750, 1250 and so on. The biggest matching `every` still wins, and a milestone's test hash opens the first matching level.
+
 ## 1.7.1 (2026-12-20)
 
 - Board lines softened: inside a region the line is a little darker than in 1.7.0 (28 percent), and between regions it is thinner and lighter (about 1.5 px, 58 percent). Halfway between the old uniform lines and 1.7.0.

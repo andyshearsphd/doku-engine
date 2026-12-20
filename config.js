@@ -133,7 +133,9 @@ window.CONFIG = {
     art: "plum",
     chance: 0.001,
     hash: "rare",
-    line: "Wait, *you* are on the board?!"
+    line: "Wait, *you* are on the board?!",
+    winLines: [],    // optional: on a level where this critter showed up, it speaks on the win screen (one picked at random)
+    loseLines: []    // same for the lose screen
   },
 
   /* ---------- About page (optional) ---------- */
@@ -195,7 +197,11 @@ window.CONFIG = {
     more: "I know you will want to play more.",
     playOn: "Play on"
   },
-  /* Bigger milestones override the finale. Each can set art (a critter) and name. */
+  /*
+   * Bigger milestones override the finale. Each can set art (a critter) and name.
+   * "every" with an optional "offset" matches level counts where count % every === offset.
+   * { every: 500, offset: 250 } is levels 250, 750, 1250 and so on. The biggest "every" that matches wins.
+   */
   milestones: [
     // { every: 1000, hash: "big", art: "plum", name: "Plum", quote: "One thousand levels!" }
   ]
