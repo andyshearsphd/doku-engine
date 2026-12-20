@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.3.0 (2026-12-19)
+
+Four new options. Every default does nothing, so existing games look and play exactly as before (Ruedoku was compared screen by screen on 1.2.1 and 1.3.0 and all 13 screens are identical).
+
+- `host.duo` (duo host): after one speaker talks, the `partner` (a guest by name) or the host may answer a moment later in the same bubble, like two hecklers. Settings: `enabled`, `partner`, `chance` (default 0.6), `gap` in ms (default 2600). A reply uses lines named like `winReply` if they exist, otherwise the normal lines for that moment.
+- Guest `weight` (default 1): a guest with a bigger weight speaks more often. With no weights set the picks are unchanged.
+- `critterOrder: "shuffle"`: each level and each daily puzzle deals its critters from the whole `cats` list (the same deal every time for the same puzzle), so a game can have many more critters than the biggest board. The default `"fixed"` keeps one critter per region number.
+- `showVersion: true` puts a small stamp (game name, its `build`, engine version) under the subtitle on the home screen, so you can tell at a glance whether a phone has the newest copy. Default false.
+- Long titles now shrink to fit: a title of more than 7 letters (spaces not counted) is scaled down in proportion, so "Boobadoku" fits a phone screen. Titles of 7 letters or fewer are unchanged.
+- Voice styles: a voice in `audio.voices` may set `style` to `"bark"`, `"squawk"`, `"chirp"` or `"squeak"` (default `"meow"`). `f`, `d` and `g` work as before; `bend` is used only by the meow. Sounds are synthesized and could not be heard when this was built, so each game must tune them by ear.
+
 ## 1.2.1 (2026-12-19)
 
 - Versions now work like Kombat-engine: a root `VERSION` file, `## X.Y.Z (date)` headings here, commits named `X.Y.Z: summary`, and no git tags.

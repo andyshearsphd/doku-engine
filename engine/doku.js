@@ -12,7 +12,7 @@ var DEFAULT_LEVELS = [];
 });
 var DEFAULTS = {
   title: 'My Doku', subtitle: 'Made just for you', seed: 'my-doku-2026', build: 'v1',
-  host: { enabled: false, name: 'Host', art: '', images: [], photoChance: 0.3, hostChance: 0.45, lines: {}, guests: [] },
+  host: { enabled: false, name: 'Host', art: '', images: [], photoChance: 0.3, hostChance: 0.45, lines: {}, guests: [], duo: { enabled: false, partner: '', chance: 0.6, gap: 2600 } },
   theme: {
     background: '#fff1f8', ink: '#3b2f4a', accent: '#ff5fa2', accent2: '#ffd84d', card: '#ffffff',
     gradient: ['#fff1f8', '#f1ecff', '#e3f8ff'],
@@ -28,6 +28,7 @@ var DEFAULTS = {
     { name: 'Critter Four', color: '#5a5a6e', image: '', sound: '', line: '' }
   ],
   photoShape: 'rounded',
+  critterOrder: 'fixed', showVersion: false,
   audio: {
     voices: { 'default': { f: 600, d: .35, g: 1, bend: 1.25 } },
     sadVoices: []
@@ -201,7 +202,18 @@ function catHtml(cat) {
 }
 var RARE = C.rare || {};
 var OLLIE = { name: RARE.name, art: RARE.art, color: RARE.color || '#cf9560', image: RARE.image || '', sound: '', line: '' };
-function catForRegion(g) { return (G && G.ollie === g) ? OLLIE : C.cats[g % C.cats.length]; }
+function catForRegion(g) {
+  if (G && G.ollie === g) return OLLIE;
+  var k = (G && G.crit) ? G.crit[g % G.crit.length] : g;
+  return C.cats[k % C.cats.length];
+}
+/* critterOrder 'shuffle': each level or daily puzzle deals its critters from the whole list, the same way every time */
+function critterDeal(kind, id) {
+  var r = Engine.rng(Engine.hashString(C.seed + '|crit|' + kind + '|' + id)), a = [], i, j, t;
+  for (i = 0; i < C.cats.length; i++) a.push(i);
+  for (i = a.length - 1; i > 0; i--) { j = Math.floor(r() * (i + 1)); t = a[i]; a[i] = a[j]; a[j] = t; }
+  return a;
+}
 C.cats.forEach(function (c) { if (c.image) { var im = new Image(); im.src = c.image; } });
 
 /* ================= sound ================= */
@@ -242,10 +254,42 @@ var VOICES = {};
 Object.keys((C.audio && C.audio.voices) || {}).forEach(function (k) { VOICES[String(k).toLowerCase()] = C.audio.voices[k]; });
 var DEFAULT_VOICE = { f: 600, d: .35, g: 1, bend: 1.25 };
 /* meow: clean sine tones with a quick pitch bend, soft attack and fade */
+function voiceStyled(V, sad, a) {
+  /* other voice styles (bark, squawk, chirp, squeak). The default style stays the meow below. Pitches in Hz are set per critter. */
+  var t = a.currentTime, f = V.f, d = V.d * (sad ? 1.6 : 1), st = V.style, pk = .2 * V.g, out = a.createGain(), lp = a.createBiquadFilter(), n;
+  lp.type = 'lowpass'; lp.Q.value = .5; lp.connect(out); out.connect(a.destination);
+  var tone = function (type, f0, f1, t0, dur, vol, cut) {
+    var o = a.createOscillator(), g = a.createGain();
+    o.type = type; o.frequency.setValueAtTime(f0, t0); o.frequency.exponentialRampToValueAtTime(Math.max(30, f1), t0 + dur);
+    g.gain.setValueAtTime(.0001, t0); g.gain.linearRampToValueAtTime(vol, t0 + Math.min(.02, dur * .2)); g.gain.exponentialRampToValueAtTime(.0001, t0 + dur);
+    o.connect(g); g.connect(lp); o.start(t0); o.stop(t0 + dur + .04);
+  };
+  out.gain.value = 1; lp.frequency.value = cut(st);
+  function cut(x) { return x === 'bark' ? 1500 : x === 'squawk' ? 5200 : x === 'squeak' ? 7000 : 4200; }
+  if (sad) {
+    /* a short whine: slow slide down, softer */
+    tone('sine', f * 1.5, f * .8, t, d, pk * .9); tone('triangle', f * 3, f * 1.6, t, d, pk * .25);
+  } else if (st === 'bark') {
+    n = d * .42;
+    tone('sawtooth', f * 1.35, f * .7, t, n, pk * .8); tone('square', f * .7, f * .5, t, n, pk * .3);
+    tone('sawtooth', f * 1.25, f * .65, t + n + .07, n, pk * .7); tone('square', f * .65, f * .48, t + n + .07, n, pk * .25);
+  } else if (st === 'squawk') {
+    n = d * .5;
+    tone('sawtooth', f * .8, f * 1.55, t, n * .45, pk * .55); tone('sawtooth', f * 1.55, f * .9, t + n * .45, n * .55, pk * .55);
+    tone('sawtooth', f * .85, f * 1.6, t + n + .05, n * .45, pk * .45); tone('sawtooth', f * 1.6, f * .95, t + n + .05 + n * .45, n * .55, pk * .45);
+  } else if (st === 'chirp') {
+    n = d / 3;
+    for (var i = 0; i < 3; i++) { tone('sine', f * (1 + i * .08), f * (1.5 + i * .1), t + i * (n + .03), n, pk * .7); }
+  } else if (st === 'squeak') {
+    n = d * .3;
+    tone('sine', f, f * 1.45, t, n, pk * .5); tone('sine', f * 1.1, f * 1.6, t + n + .05, n, pk * .5);
+  }
+}
 function meow(who, sad) {
   if (!S.sound) return;
   var a = actx(); if (!a) return;
   var V = VOICES[String(who).toLowerCase()] || VOICES[String((C.host && C.host.name) || '').toLowerCase()] || VOICES['default'] || DEFAULT_VOICE, t = a.currentTime, d = V.d * (sad ? 1.5 : 1), f = V.f;
+  if (V.style && V.style !== 'meow') { voiceStyled(V, sad, a); return; }
   var o1 = a.createOscillator(), o2 = a.createOscillator(), g2 = a.createGain(), lp = a.createBiquadFilter(), out = a.createGain();
   o1.type = 'sine'; o2.type = 'sine'; g2.gain.value = .16; lp.type = 'lowpass'; lp.frequency.value = 2400; lp.Q.value = .4;
   var bendTo = function (p, m) {
@@ -320,12 +364,42 @@ function speak(kind, forceRue) {
   var g = null;
   if (!(rueLines && (forceRue || !pool.length || Math.random() < rueP))) {
     if (!pool.length) return null;
-    g = pool[Math.floor(Math.random() * pool.length)];
+    g = pickGuest(pool);
   }
-  var name = g ? g.name : (H.name || 'Host'), arr = g ? g.lines[kind] : H.lines[kind], key = (g ? 'g:' + name + ':' : '') + kind, t, tries = 0;
+  return sayFrom(g, kind, false);
+}
+/* guests may carry a weight (default 1) so one of them can speak more often. With no weights set the pick is exactly as before. */
+function pickGuest(pool) {
+  var w = 0, i, plain = true;
+  for (i = 0; i < pool.length; i++) { var x = pool[i].weight == null ? 1 : pool[i].weight; w += x; if (x !== 1) plain = false; }
+  if (plain) return pool[Math.floor(Math.random() * pool.length)];
+  var r = Math.random() * w;
+  for (i = 0; i < pool.length; i++) { r -= (pool[i].weight == null ? 1 : pool[i].weight); if (r < 0) return pool[i]; }
+  return pool[pool.length - 1];
+}
+/* a line from one speaker (g = a guest, null = the host). reply = true prefers lines named like winReply, if any. */
+function sayFrom(g, kind, reply) {
+  var src = g ? g.lines : H.lines, name = g ? g.name : (H.name || 'Host');
+  var arr = src && ((reply && src[kind + 'Reply'] && src[kind + 'Reply'].length) ? src[kind + 'Reply'] : src[kind]);
+  if (!arr || !arr.length) return null;
+  var key = (g ? 'g:' + name + ':' : '') + kind + (reply ? 'R' : ''), t, tries = 0;
   do { t = arr[Math.floor(Math.random() * arr.length)]; } while (t === lastSay[key] && arr.length > 1 && ++tries < 6);
   lastSay[key] = t;
   return { name: name, t: t, isRue: !g, face: function () { return g ? guestFace(g) : avatarMix(); } };
+}
+/* duo host: after one speaks, the partner (or the host) may answer a moment later. Off unless host.duo.enabled. */
+var banterT = 0;
+function banterReply(first, kind, show) {
+  clearTimeout(banterT);
+  var D = H.duo;
+  if (!D || !D.enabled || !D.partner) return;
+  if (Math.random() > (D.chance == null ? .6 : D.chance)) return;
+  var partner = null;
+  guests.forEach(function (g) { if (g.name === D.partner) partner = g; });
+  if (!partner) return;
+  var who = first.isRue ? partner : (first.name === partner.name ? null : (Math.random() < .5 ? null : partner));
+  var sp = sayFrom(who, kind, true); if (!sp) return;
+  banterT = setTimeout(function () { show(sp); }, D.gap || 2600);
 }
 function nameTag(sp) { return '<span class="nm' + (sp.isRue ? ' rue' : '') + '">' + esc(sp.name) + '</span>'; }
 function whoTag(sp) { return '<span class="who' + (sp.isRue ? ' rue' : '') + '">' + esc(sp.name) + '</span>'; }
@@ -333,6 +407,10 @@ function say(kind, mood, chance, forceRue) {
   if (!hostOn) return;
   if (chance !== undefined && Math.random() > chance) return;
   var sp = speak(kind, forceRue); if (!sp) return;
+  showSay(sp, kind, mood);
+  banterReply(sp, kind, function (r) { if (current === 'game') showSay(r, kind, ''); });
+}
+function showSay(sp, kind, mood) {
   var av = $('#hostAv');
   $('#hostSay').innerHTML = swrap(sp.t);
   if (kind === 'start' || kind === 'daily') meow(sp.name);
@@ -343,7 +421,12 @@ function say(kind, mood, chance, forceRue) {
 /* home screen: big animated cartoon Rue. Tapping her gives a new line and, every other tap, a real photo. */
 function heroSay(fromTap) {
   if (!hostOn) return;
-  var av = $('#heroAv'), sp = speak('welcome', !fromTap); if (!sp) return;
+  var sp = speak('welcome', !fromTap); if (!sp) return;
+  showHero(sp, fromTap);
+  banterReply(sp, 'welcome', function (r) { if (current === 'home') showHero(r, fromTap); });
+}
+function showHero(sp, fromTap) {
+  var av = $('#heroAv');
   $('#heroSay').innerHTML = swrap(sp.t);
   if (fromTap) meow(sp.name);
   av.innerHTML = sp.isRue ? art(HOST_ART, true) : sp.face();
@@ -386,6 +469,8 @@ function renderHome() {
   for (var i = 0; i < title.length; i++) h += '<span style="--i:' + i + ';--c:' + candy(i) + '">' + (title[i] === ' ' ? '&nbsp;' : esc(title[i])) + '</span>';
   $('#homeTitle').innerHTML = h;
   $('#homeSub').textContent = C.subtitle;
+  document.documentElement.style.setProperty('--ts', String(Math.min(1, 7 / Math.max(1, String(C.title).replace(/\s/g, '').length))));
+  $('#verTag').textContent = C.showVersion ? (C.title + ' ' + BUILD + ' | engine ' + ENGINE_VERSION) : '';
   $('#hero').classList.toggle('on', hostOn);
   var row = $('#homeCats'); row.classList.toggle('hidden', hostOn);
   if (hostOn) { heroTaps = 0; heroSay(false); }
@@ -481,6 +566,7 @@ function newGame(kind, id, puz, title, restore) {
     lives: C.rules.lives, hints: Math.min(C.rules.hintCap || 3, (C.rules.hints || 1) + (S.bank || 0)), hintsUsed: 0, mistakes: 0,
     elapsed: 0, t0: Date.now(), running: false, over: false, pendingTap: {}, combo: 0, ollie: -1
   };
+  if (C.critterOrder === 'shuffle') G.crit = critterDeal(kind, id);
   var ollieNew = false;
   if (restore && restore.cells && restore.cells.length === cells.length) {
     for (var i = 0; i < cells.length; i++) cells[i] = restore.cells[i];

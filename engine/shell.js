@@ -8,6 +8,7 @@
   <section id="home" class="screen">
     <h1 class="logo" id="homeTitle"></h1>
     <div class="sub" id="homeSub"></div>
+    <div class="vertag" id="verTag"></div>
     <div class="hero" id="hero">
       <div class="herostage">
         <div class="heroav" id="heroAv"></div>

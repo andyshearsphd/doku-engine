@@ -44,7 +44,7 @@ button { font-family: inherit; font-weight: 800; color: inherit; border: 0; back
 
 /* home */
 #home { justify-content: center; text-align: center; }
-.logo { display: flex; justify-content: center; margin: 0; font-size: clamp(58px, 21vw, 92px); line-height: 1; font-weight: 900; }
+.logo { display: flex; justify-content: center; margin: 0; font-size: calc(clamp(58px, 21vw, 92px) * var(--ts, 1)); line-height: 1; font-weight: 900; }
 .logo span {
   display: inline-block; color: var(--c); animation: bounce 2.4s ease-in-out infinite; animation-delay: calc(var(--i) * .12s);
   text-shadow: 3px 0 0 var(--ink), -3px 0 0 var(--ink), 0 3px 0 var(--ink), 0 -3px 0 var(--ink), 2px 2px 0 var(--ink), -2px -2px 0 var(--ink), 2px -2px 0 var(--ink), -2px 2px 0 var(--ink), 0 7px 0 rgba(59, 47, 74, .25);
@@ -177,7 +177,7 @@ button { font-family: inherit; font-weight: 800; color: inherit; border: 0; back
 .abouttext p { margin: 0 0 12px; } .abouttext p:last-child { margin-bottom: 0; }
 .aboutwrap .btn { max-width: 260px; }
 #finale { justify-content: flex-start; padding-top: calc(var(--sat) + 14px); text-align: center; overflow-y: auto; }
-#finale .logo { font-size: clamp(46px, 16vw, 76px); margin: 4px 0 10px; }
+#finale .logo { font-size: calc(clamp(46px, 16vw, 76px) * var(--ts, 1)); margin: 4px 0 10px; }
 #finaleSay, #finaleBack, #finaleLevels, #finaleMore, #finaleSub, #finaleWho, #finaleTitle, #finaleHost { position: relative; z-index: 60; }
 #finaleSub { font-size: 17px; font-weight: 800; color: var(--dim); margin: -4px 0 8px; }
 #finaleMore { font-size: 18px; font-weight: 800; margin: 8px 0 2px; }
@@ -255,9 +255,13 @@ button { font-family: inherit; font-weight: 800; color: inherit; border: 0; back
 @keyframes blep { 0%, 60%, 100% { transform: scaleY(1); } 75% { transform: scaleY(1.3); } }
 @keyframes twitch { 0%, 90%, 100% { transform: rotate(0); } 93% { transform: rotate(-9deg); } 96% { transform: rotate(3deg); } }
 @keyframes starpulse { 0%, 100% { transform: scale(.35); opacity: .3; } 50% { transform: scale(1.1); opacity: 1; } }
-@media (max-height: 700px) { .btn { padding: 11px 14px; font-size: 18px; margin: 7px auto 9px; } .logo { font-size: 54px; } }
+@media (max-height: 700px) { .btn { padding: 11px 14px; font-size: 18px; margin: 7px auto 9px; } .logo { font-size: calc(54px * var(--ts, 1)); } }
 @media (prefers-reduced-motion: reduce) { .rue-anim * , .logo span, #bg span, .sp, .lv.current { animation: none !important; } }
 
 /* smart wrap: even out the lines of speech and message text (browsers without support ignore it) */
 .bubble, .sheet p, .abouttext p, #finaleSay, #finaleMore, #helpSheet li, .sn { text-wrap: balance; }
 .sn { display: inline-block; }
+
+/* optional version stamp on the home screen (config showVersion) */
+.vertag{font-size:11px;letter-spacing:.04em;color:var(--ink);opacity:.55;text-align:center;margin:-2px 0 4px}
+.vertag:empty{display:none}
