@@ -106,7 +106,7 @@ function glueLine(line) {
   var out = w[0];
   for (var i = 1; i < w.length; i++) {
     var prev = w[i - 1], bare = prev.replace(/[^A-Za-z\u00C0-\u024F']/g, '');
-    var short = bare.length > 0 && bare.length <= 2 && !/[.!?,;:]$/.test(prev);
+    var short = bare.length > 0 && bare.length <= 2 && !/[.!?,;:]$/.test(prev) && !/^[B-HJ-Z]$/.test(bare);
     var lastTwo = i === w.length - 1 && w.length > 2;
     out += (short || lastTwo ? '\u00A0' : ' ') + w[i];
   }

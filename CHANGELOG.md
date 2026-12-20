@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.6.4 (2026-12-20)
+
+- Fix: smart wrap no longer glues a lone capital letter (other than "A" and "I"), such as the "X" in "put an X where", to the word after it. That glue is what made the Help line break after "Tap a square to put". The Help list is back to the 1.6.1 behavior otherwise (balanced sentence blocks), which undoes the 1.6.3 change that could leave "can't go." alone on a line.
+
 ## 1.6.3 (2026-12-20)
 
 - Fix: the 1.6.2 Help change split "Double tap" across two lines. The Help list is back to one block per sentence, and those blocks now fill each line before wrapping instead of balancing their lines, so "Tap a square to put an X where" fills the first line. Everything else keeps balanced wrapping.
