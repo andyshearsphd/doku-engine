@@ -4,7 +4,7 @@ A reusable engine for "one critter per row, column and colored region" logic puz
 
 It is plain HTML, CSS and JavaScript with no build step, made for phones (portrait, saved to the iPhone Home Screen) and hosted on GitHub Pages.
 
-**Current version: see `VERSION`** (1.8.0 when this was written; `CHANGELOG.md` lists every release). The first game built on it is [Ruedoku](https://github.com/andyshearsphd/Ruedoku).
+**Current version: see `VERSION`** (1.8.1 when this was written; `CHANGELOG.md` lists every release). The first game built on it is [Ruedoku](https://github.com/andyshearsphd/Ruedoku).
 
 Working on the engine itself? Read `CLAUDE.md` and `ARCHITECTURE.md` first. They hold the code map, the saved data format and the change rules.
 
@@ -81,8 +81,8 @@ The table shows the engine version each game actually has in its `engine/VERSION
 
 | Game | Repo | Engine version |
 | --- | --- | --- |
-| Ruedoku | [andyshearsphd/Ruedoku](https://github.com/andyshearsphd/Ruedoku) | 1.8.0 |
-| Boobadoku | [andyshearsphd/Boobadoku](https://github.com/andyshearsphd/Boobadoku) | 1.7.1 |
+| Ruedoku | [andyshearsphd/Ruedoku](https://github.com/andyshearsphd/Ruedoku) | 1.8.1 |
+| Boobadoku | [andyshearsphd/Boobadoku](https://github.com/andyshearsphd/Boobadoku) | 1.8.1 |
 
 ## Layout
 
@@ -119,4 +119,4 @@ node tests/screens.js http://localhost:8000 out/new
 
 ## Test hashes
 
-Open a page with `#name` on the end to force a rare event once per page load: a cameo's `hash`, the rare critter's `hash`, or a finale or milestone `hash` to preview that screen.
+Open a page with `#name` on the end to force a rare event once per page load: a cameo's `hash`, the rare critter's `hash`, or a finale or milestone `hash` to preview that screen. `#sounddebug` shows an on-screen audio readout (Sound setting, audio state, session, sounds played, last error).

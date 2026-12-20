@@ -230,17 +230,36 @@ var ac = null, fileCache = {};
 function audioSessionType() {
   try { if (navigator.audioSession) navigator.audioSession.type = S.sound ? 'playback' : 'ambient'; } catch (e) { }
 }
+var SND = { made: 0, resumes: 0, played: 0, err: '' };
 function actx() {
   audioSessionType();
   try {
-    if (!ac) { var A = window.AudioContext || window.webkitAudioContext; if (A) ac = new A(); }
-    if (ac && ac.state === 'suspended') ac.resume();
-  } catch (e) { }
+    if (ac && ac.state === 'closed') ac = null;
+    if (!ac) { var A = window.AudioContext || window.webkitAudioContext; if (A) { ac = new A(); SND.made++; } }
+    /* iOS also uses "interrupted" (after app switches and the like), so anything but "running" gets a resume */
+    if (ac && ac.state !== 'running') { SND.resumes++; var rp = ac.resume(); if (rp && rp.catch) rp.catch(function (e) { SND.err = String(e); }); }
+  } catch (e) { SND.err = String(e); }
   return ac;
+}
+/* iOS unlock: inside a real touch, start the context and play one silent buffer. Repeats until the context is running. */
+function unlockAudio() {
+  if (!S.sound) return;
+  var a = actx(); if (!a) return;
+  try { var b = a.createBuffer(1, 1, 22050), s = a.createBufferSource(); s.buffer = b; s.connect(a.destination); s.start(0); } catch (e) { SND.err = String(e); }
+}
+['touchstart', 'touchend', 'pointerdown', 'click', 'keydown'].forEach(function (ev) { document.addEventListener(ev, unlockAudio, true); });
+if (String(location.hash || '').toLowerCase() === '#sounddebug') {
+  var dbg = document.createElement('div');
+  dbg.style.cssText = 'position:fixed;left:6px;right:6px;bottom:6px;z-index:99999;background:rgba(0,0,0,.8);color:#9f9;font:12px monospace;padding:6px 8px;border-radius:8px;pointer-events:none;white-space:pre-wrap';
+  document.body.appendChild(dbg);
+  setInterval(function () {
+    dbg.textContent = 'sound setting: ' + (S.sound ? 'on' : 'off') + '\nctx: ' + (ac ? ac.state : 'none') + '  time ' + (ac ? ac.currentTime.toFixed(2) : '-') +
+      '\nsession: ' + (navigator.audioSession ? navigator.audioSession.type : 'n/a') + '\nmade ' + SND.made + '  resumes ' + SND.resumes + '  sounds ' + SND.played + (SND.err ? '\nerr: ' + SND.err : '');
+  }, 300);
 }
 function blip(f0, f1, dur, type, vol, delay) {
   if (!S.sound) return;
-  var a = actx(); if (!a) return;
+  var a = actx(); if (!a) return; SND.played++;
   var t = a.currentTime + (delay || 0), o = a.createOscillator(), g = a.createGain();
   o.type = type || 'sine';
   o.frequency.setValueAtTime(f0, t);
@@ -300,7 +319,7 @@ function voiceStyled(V, sad, a) {
 }
 function meow(who, sad) {
   if (!S.sound) return;
-  var a = actx(); if (!a) return;
+  var a = actx(); if (!a) return; SND.played++;
   var V = VOICES[String(who).toLowerCase()] || VOICES[String((C.host && C.host.name) || '').toLowerCase()] || VOICES['default'] || DEFAULT_VOICE, t = a.currentTime, d = V.d * (sad ? 1.5 : 1), f = V.f;
   if (V.style && V.style !== 'meow') { voiceStyled(V, sad, a); return; }
   var o1 = a.createOscillator(), o2 = a.createOscillator(), g2 = a.createGain(), lp = a.createBiquadFilter(), out = a.createGain();

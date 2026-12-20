@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.8.1 (2026-12-20)
+
+Sound fix for every game, no options.
+
+- Audio now restarts from any state except "running" (iOS also uses "interrupted", for example after switching apps), and a silent buffer is played inside every touch to unlock audio on iPhone. Before, the context only resumed from "suspended".
+- Test hash `#sounddebug`: shows a small readout at the bottom of the screen (Sound setting, audio state and time, session type, contexts made, resumes, sounds played, last error).
+- Could not be heard or tested on a real iPhone here; the cause of the reported silence was not confirmed.
+
 ## 1.8.0 (2026-12-20)
 
 Two new options. Both default to doing nothing, so existing games look and play as before.

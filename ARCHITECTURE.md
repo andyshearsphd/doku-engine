@@ -57,7 +57,7 @@ Host moments: welcome, start, daily, back, place, mark, wrong, hint, undo, idle,
 - **Rare critter:** `G.ollie` is -1 (none), -2 (pending) or a region index. It is assigned only when at least 2 and fewer than n critters are on the board, so it is never the first or last found. (The field name `ollie` is kept for save compatibility.)
 - **Cameos:** `eggRoll()` is called after a round in `win()` and `lose()`; the chances add up in list order.
 - **Milestones:** after beating level `n-1` where `finaleDef(n)` is set, the win button opens the milestone screen. Biggest matching `every` wins. A milestone with `art` shows that critter (with a name tag) even if the host is off.
-- **Test hashes:** `FORCE` reads `location.hash` once. It forces a cameo, the rare critter, or opens a milestone screen (the `hash` values from config).
+- **Test hashes:** `FORCE` reads `location.hash` once. It forces a cameo, the rare critter, or opens a milestone screen (the `hash` values from config). `#sounddebug` shows an audio readout (not an event).
 - **Build stamps:** `<html data-build>` is the game's `config.build`, `<html data-engine>` is the engine version.
 
 ## Saved data (localStorage)
