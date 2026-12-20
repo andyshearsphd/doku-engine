@@ -48,7 +48,7 @@ Host moments: welcome, start, daily, back, place, mark, wrong, hint, undo, idle,
 ## Behavior worth knowing
 
 - **Cell states** in `G.cells`: 0 empty, 1 player X, 2 critter, 3 auto mark, 4 known wrong (red X, costs a life).
-- **Controls:** `cycle` (tap marks, tap again places) or `double` (tap marks, double tap places). Tapping a placed critter does nothing. Swipe only marks and erases X's. Undo can remove critters.
+- **Controls:** `cycle` (tap marks, tap again places) or `double` (the X shows at once; a second tap within `rules.doubleTapMs`, default 220, on a square just marked swaps the X for a critter try; tapping an older X removes it). `G.pendingTap` remembers the last mark `{i, t, marked, prev}`. Tapping a placed critter does nothing. Swipe only marks and erases X's. Undo can remove critters.
 - **Combos:** `G.credit` stops combo farming (each cell scores once).
 - **Levels:** written levels first, then endless generated ones (`size` alternates 9 and 10, `maxTier` 4). The Levels screen grows with progress (`levelTotal`). Level `i` unlocks when `S.done[i-1]` exists, unless `rules.unlockAll`.
 - **Puzzle seed signature:** `[seed, 'L'+idx, size, starter?1:0, maxTier, allowDiag?1:0, 'v1']` for levels, `'D'+date` for the daily. Changing any of these changes puzzles.

@@ -148,7 +148,8 @@ window.CONFIG = {
     lives: 3, hints: 1, hintCap: 3,
     autoMarks: false,
     controls: "cycle",     // "cycle" (tap, tap again) or "double"
-    unlockAll: false       // true opens every level, handy while testing
+    unlockAll: false,      // true opens every level, handy while testing
+    doubleTapMs: 220       // in double tap mode, how fast the second tap must come to place a critter
   },
 
   /* ---------- Words ---------- */

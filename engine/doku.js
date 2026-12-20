@@ -34,7 +34,7 @@ var DEFAULTS = {
   },
   cameos: [],
   rare: { enabled: false, name: 'Surprise', art: '', color: '#cf9560', image: '', chance: 0.001, hash: 'rare', line: '' },
-  rules: { allowDiagonalTouch: false, lives: 3, hints: 1, hintCap: 3, autoMarks: false, controls: 'cycle', unlockAll: false },
+  rules: { allowDiagonalTouch: false, lives: 3, hints: 1, hintCap: 3, autoMarks: false, controls: 'cycle', unlockAll: false, doubleTapMs: 220 },
   about: { photo: '', caption: '', paragraphs: [] },
   text: {
     play: 'Play', continueGame: 'Continue', daily: 'Daily puzzle', levels: 'Levels', settings: 'Settings', help: 'How to play', helpShort: 'Help',
@@ -617,18 +617,20 @@ function onCell(i) {
   actx(); lastAct = Date.now();
   if (G.cells[i] === 4) { sfx.bad(); anim(i, 'shake'); return; }
   if (S.controls === 'double') {
-    var now = Date.now(), last = G.pendingTap;
-    if (last.i === i && now - last.t < 300) {
-      clearTimeout(last.timer); G.pendingTap = {};
-      if (G.cells[i] === 2) sfx.tap(); else tryCat(i);
-    } else {
-      clearTimeout(last.timer);
-      G.pendingTap = { i: i, t: now, timer: setTimeout(function () {
-        G.pendingTap = {};
-        if (G.cells[i] === 2) return;
-        setState(i, G.cells[i] === 1 ? 0 : 1);
-      }, 300) };
+    /* the X shows at once. A quick second tap on a square that was just marked swaps the X for a critter try.
+       Tapping an older X removes it, and a second tap right after can never become a critter try. */
+    var now = Date.now(), last = G.pendingTap, win = C.rules.doubleTapMs || 220;
+    if (G.cells[i] === 2) { sfx.tap(); return; }
+    if (last.i === i && last.marked && now - last.t < win) {
+      G.pendingTap = {};
+      G.cells[i] = last.prev; G.history.pop(); paintCell(i); recomputeAuto();
+      tryCat(i);
+      return;
     }
+    if (G.cells[i] === 1) { G.pendingTap = {}; setState(i, 0); return; }
+    var prev = G.cells[i];
+    setState(i, 1);
+    G.pendingTap = { i: i, t: now, marked: true, prev: prev };
     return;
   }
   var s = G.cells[i];

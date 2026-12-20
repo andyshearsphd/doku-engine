@@ -1,0 +1,39 @@
+// Double tap control checks. Usage: node tests/taps.js http://localhost:PORT
+const { chromium } = require('playwright');
+(async () => {
+  const br = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox'] });
+  const ctx = await br.newContext({ viewport: { width: 402, height: 874 }, hasTouch: true, isMobile: true });
+  const page = await ctx.newPage(); const errs = []; page.on('pageerror', e => errs.push(String(e)));
+  await page.goto(process.argv[2] + '/index.html'); await page.waitForTimeout(500);
+  await page.tap('#btnSettingsHome', { force: true }); await page.waitForTimeout(300);
+  if (!(await page.evaluate(() => document.querySelector('#tgCtl').textContent.includes('Double')))) await page.tap('#tgCtl', { force: true });
+  await page.evaluate(() => document.querySelector('#ovSettings').classList.remove('active'));
+  await page.tap('#btnPlay', { force: true }); await page.waitForTimeout(300);
+  await page.tap('.lv:not(.locked)', { force: true }); await page.waitForTimeout(900);
+  const sol = await page.evaluate(() => Engine.generate(4, { seed: Engine.hashString([CONFIG.seed, 'L0', 4, 1, 2, 0, 'v1'].join('|')), allowDiag: false, starter: true, maxTier: 2 }).sol);
+  const n = sol.length;
+  const state = (i) => page.evaluate((i) => { const h = document.querySelector('#board').children[i].innerHTML; return h.includes('class="cat"') ? 'cat' : h.includes('x bad') ? 'bad' : h.includes('class="x') ? 'x' : 'empty'; }, i);
+  const lives = () => page.evaluate(() => document.querySelectorAll('#lives > :not(.lost)').length);
+  const cell = (i) => `#board > :nth-child(${i + 1})`;
+  // pick empty wrong cells
+  const wrong = []; for (let i = 0; i < n * n; i++) if (sol[Math.floor(i / n)] !== i % n && (await state(i)) === 'empty') wrong.push(i);
+  const [w1, w2, w3] = wrong;
+  const L0 = await lives(); const res = {};
+  await page.tap(cell(w1), { force: true }); await page.waitForTimeout(60); res.A_instantX = await state(w1);
+  await page.waitForTimeout(500); await page.tap(cell(w1), { force: true }); await page.waitForTimeout(60); res.A_removeAtOnce = await state(w1);
+  await page.waitForTimeout(500);
+  // B: fast double tap on empty wrong cell = cat try (wrong) 
+  await page.tap(cell(w2), { force: true }); await page.waitForTimeout(40); await page.tap(cell(w2), { force: true }); await page.waitForTimeout(150);
+  res.B_fastDouble = await state(w2); res.B_lostLife = L0 - (await lives());
+  // C: old X, two quick taps never place a cat
+  await page.tap(cell(w3), { force: true }); await page.waitForTimeout(600);
+  await page.tap(cell(w3), { force: true }); await page.waitForTimeout(40); await page.tap(cell(w3), { force: true }); await page.waitForTimeout(150);
+  res.C_quickOnOldX = await state(w3); res.C_lives = await lives();
+  // D: correct cell fast double = cat
+  const r = 0, ci = r * n + sol[r]; if ((await state(ci)) === 'empty') { await page.tap(cell(ci), { force: true }); await page.waitForTimeout(40); await page.tap(cell(ci), { force: true }); await page.waitForTimeout(200); }
+  res.D_correctDouble = await state(ci);
+  // E: undo after a mark
+  await page.waitForTimeout(400);
+  console.log(JSON.stringify(res), 'errors', JSON.stringify(errs));
+  await br.close();
+})();
