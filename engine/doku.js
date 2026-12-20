@@ -625,14 +625,14 @@ function buildBoard() {
   b.style.setProperty('--n', n);
   /* lines between squares: faint between squares of one region, darker between different regions.
      Each square draws its own side, so a region border is two thin lines side by side. */
-  var light = inkRgb(.16), dark = inkRgb(.75);
+  var light = inkRgb(.28), dark = inkRgb(.58);
   for (var r = 0; r < n; r++) {
     for (var c = 0; c < n; c++) {
       var g = p.reg[r][c], sh = [];
       [[-1, 0, 'top'], [1, 0, 'bottom'], [0, -1, 'left'], [0, 1, 'right']].forEach(function (d) {
         var rr = r + d[0], cc = c + d[1];
         if (rr < 0 || cc < 0 || rr >= n || cc >= n) return;   /* the outer frame draws the board edge */
-        var diff = p.reg[rr][cc] !== g, w = diff ? 1 : .5, x = d[2] === 'left' ? w : d[2] === 'right' ? -w : 0, y = d[2] === 'top' ? w : d[2] === 'bottom' ? -w : 0;
+        var diff = p.reg[rr][cc] !== g, w = diff ? .75 : .5, x = d[2] === 'left' ? w : d[2] === 'right' ? -w : 0, y = d[2] === 'top' ? w : d[2] === 'bottom' ? -w : 0;
         sh.push('inset ' + x + 'px ' + y + 'px 0 0 ' + (diff ? dark : light));
       });
       var st = 'background-color:' + pal[g % pal.length] + ';box-shadow:' + (sh.join(',') || 'none');

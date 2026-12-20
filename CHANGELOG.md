@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.7.1 (2026-12-20)
+
+- Board lines softened: inside a region the line is a little darker than in 1.7.0 (28 percent), and between regions it is thinner and lighter (about 1.5 px, 58 percent). Halfway between the old uniform lines and 1.7.0.
+
 ## 1.7.0 (2026-12-20)
 
 - Board lines: the line between two squares of the same region is now fainter, and the line between squares of different regions is darker, so the colored regions read as clear shapes. The board's outer border is unchanged. Lines use the theme `ink` color. This applies to every game, with no option.
