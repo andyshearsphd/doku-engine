@@ -30,10 +30,13 @@ const { chromium } = require('playwright');
   // B: fast double tap on empty wrong cell = cat try (wrong) 
   await page.tap(cell(w2), { force: true }); await page.waitForTimeout(40); await page.tap(cell(w2), { force: true }); await page.waitForTimeout(150);
   res.B_fastDouble = await state(w2); res.B_lostLife = L0 - (await lives());
-  // C: old X, two quick taps never place a cat
+  // C: old X, two quick taps = a critter try (wrong square, so it costs a life)
   await page.tap(cell(w3), { force: true }); await page.waitForTimeout(600);
   await page.tap(cell(w3), { force: true }); await page.waitForTimeout(40); await page.tap(cell(w3), { force: true }); await page.waitForTimeout(150);
   res.C_quickOnOldX = await state(w3); res.C_lives = await lives();
+  // C2: old X on a right square, double tap places the cat
+  let rc = -1; for (let r = 0; r < n; r++) { const c = r * n + sol[r]; if ((await state(c)) === 'empty' && c !== w1 && c !== w2 && c !== w3) { rc = c; break; } }
+  if (rc >= 0) { await page.tap(cell(rc), { force: true }); await page.waitForTimeout(600); await page.tap(cell(rc), { force: true }); await page.waitForTimeout(40); await page.tap(cell(rc), { force: true }); await page.waitForTimeout(250); res.C2_doubleOnOldX = await state(rc); }
   // D: correct cell fast double = cat
   const r = 0, ci = r * n + sol[r]; if ((await state(ci)) === 'empty') { await page.tap(cell(ci), { force: true }); await page.waitForTimeout(40); await page.tap(cell(ci), { force: true }); await page.waitForTimeout(200); }
   res.D_correctDouble = await state(ci); res.noControlsRow = noCtl;

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.6.0 (2026-12-19)
+
+- Gameplay: a double tap on an X (or an auto mark) now makes a critter try, like a double tap on an empty square. The first tap still acts at once (the X comes off), and a second tap within `rules.doubleTapMs` puts it back and makes the guess. This applies to every game, with no option.
+
 ## 1.5.2 (2026-12-19)
 
 - The double tap window is now 450 ms (was 350 ms), a little more room for a relaxed double tap. Games can still set `rules.doubleTapMs`.

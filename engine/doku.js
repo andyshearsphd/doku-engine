@@ -732,8 +732,8 @@ function onCell(i) {
   if (!G || G.over || G.locked[i]) return;
   actx(); lastAct = Date.now();
   if (G.cells[i] === 4) { sfx.bad(); anim(i, 'shake'); return; }
-  /* the X shows at once. A quick second tap on a square that was just marked swaps the X for a critter try.
-     Tapping an older X removes it, and a second tap right after can never become a critter try. */
+  /* the first tap acts at once: an empty square gets an X, an X comes off. A quick second tap on the same
+     square (within doubleTapMs) puts that square back as it was and makes a critter try instead. */
   var now = Date.now(), last = G.pendingTap, win = C.rules.doubleTapMs || 450;
   if (G.cells[i] === 2) { sfx.tap(); return; }
   if (last.i === i && last.marked && now - last.t < win) {
@@ -742,7 +742,7 @@ function onCell(i) {
     tryCat(i);
     return;
   }
-  if (G.cells[i] === 1) { G.pendingTap = {}; setState(i, 0); return; }
+  if (G.cells[i] === 1) { setState(i, 0); G.pendingTap = { i: i, t: now, marked: true, prev: 1 }; return; }
   var prev = G.cells[i];
   setState(i, 1);
   G.pendingTap = { i: i, t: now, marked: true, prev: prev };
