@@ -260,7 +260,7 @@ button { font-family: inherit; font-weight: 800; color: inherit; border: 0; back
 
 /* smart wrap: even out the lines of speech and message text (browsers without support ignore it) */
 .bubble, .sheet p, .abouttext p, #finaleSay, #finaleMore, #helpSheet li, .sn { text-wrap: balance; }
-.sn { display: inline-block; }
+.sn { display: inline-block; vertical-align: top; }
 
 /* optional version stamp on the home screen (config showVersion) */
 .vertag{font-size:11px;letter-spacing:.04em;color:var(--ink);opacity:.55;text-align:center;margin:-2px 0 4px}

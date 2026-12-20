@@ -14,8 +14,8 @@ Read `ARCHITECTURE.md` for the code map, `README.md` for usage. You should not n
 ## Repos
 
 - `andyshearsphd/doku-engine`: this repo. Versioned by the `VERSION` file, `CHANGELOG.md` and commit messages (no git tags), like Kombat-engine.
-- `andyshearsphd/Ruedoku`: game 1, a cat puzzle gift for his partner. Live at https://andyshearsphd.github.io/Ruedoku/. Built on engine 1.6.0 (see its `engine/VERSION`), its own version in `config.js` `build` (v49 at last update). Never change its `seed` ("ruedoku-2026") or `title` ("Ruedoku").
-- `andyshearsphd/Boobadoku`: game 2, a puzzle game for Andy's other partner. Built on engine 1.6.0 (v4). 27 board critters plus 12 cameo dogs, duo hosts Cunty and Tiddies, Gene as a frequent guest. Personal text stays in that repo, never here. Its `seed` ("boobadoku-2026") and `title` ("Boobadoku") must never change once it is gifted.
+- `andyshearsphd/Ruedoku`: game 1, a cat puzzle gift for his partner. Live at https://andyshearsphd.github.io/Ruedoku/. Built on engine 1.6.1 (see its `engine/VERSION`), its own version in `config.js` `build` (v50 at last update). Never change its `seed` ("ruedoku-2026") or `title` ("Ruedoku").
+- `andyshearsphd/Boobadoku`: game 2, a puzzle game for Andy's other partner. Built on engine 1.6.1 (v5). 27 board critters plus 12 cameo dogs, duo hosts Cunty and Tiddies, Gene as a frequent guest. Personal text stays in that repo, never here. Its `seed` ("boobadoku-2026") and `title` ("Boobadoku") must never change once it is gifted.
 
 ## Workflow
 

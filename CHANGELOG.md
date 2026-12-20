@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.6.1 (2026-12-19)
+
+- The How to play text and the tip under the board are reworded to sound natural ("Every row gets exactly one critter. Every column gets one too. So does every colored region."). Wording only, in the engine defaults and the template `config.js`.
+- Fix: in the Help list, a bullet whose first sentence wrapped to two lines put the bullet next to the second line. Sentence blocks now align to the top.
+
 ## 1.6.0 (2026-12-19)
 
 - Gameplay: a double tap on an X (or an auto mark) now makes a critter try, like a double tap on an empty square. The first tap still acts at once (the X comes off), and a second tap within `rules.doubleTapMs` puts it back and makes the guess. This applies to every game, with no option.

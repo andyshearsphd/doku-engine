@@ -162,13 +162,13 @@ window.CONFIG = {
     loading: "Setting up the board...",
     celebrate: "{name} approves.",
     howTo: [
-      "Place exactly one critter in every row.",
-      "Place exactly one critter in every column.",
-      "Place exactly one critter in every colored region.",
-      "Tap a square to mark where a critter can not be. Double tap to place one."
+      "Every row gets exactly one critter.",
+      "Every column gets one too.",
+      "So does every colored region.",
+      "Tap a square to put an X where a critter can't go. Double tap to place one there."
     ],
-    noTouch: "Critters can not touch each other, not even at the corners.",
-    tipDouble: "Tap to mark {mark}, double tap to place a critter",
+    noTouch: "No two critters can sit next to each other, not even diagonally.",
+    tipDouble: "Tap to mark {mark}, double tap for a critter",
     smartWrap: true,   // keeps short words with the next word and breaks between sentences. false turns it off
     combo: ["", "", "Nice!", "Great!", "Awesome!", "Wonderful!", "Amazing!", "UNREAL!"]
   },

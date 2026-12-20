@@ -42,9 +42,9 @@ var DEFAULTS = {
     winTitle: 'You did it!', winTitles: [], loseTitle: 'Out of lives!', loseText: '',
     next: 'Next level', retry: 'Try again', backToLevels: 'Levels', loading: 'Setting up the board...',
     allDone: 'You finished every level!', celebrate: '{name} approves.',
-    howTo: ['Place exactly one critter in every row.', 'Place exactly one critter in every column.', 'Place exactly one critter in every colored region.', 'Tap a square to mark where a critter can not be. Double tap to place one.'],
-    noTouch: 'Critters can not touch each other, not even at the corners.',
-    tipDouble: 'Tap to mark {mark}, double tap to place a critter',
+    howTo: ['Every row gets exactly one critter.', 'Every column gets one too.', 'So does every colored region.', 'Tap a square to put an X where a critter can\'t go. Double tap to place one there.'],
+    noTouch: 'No two critters can sit next to each other, not even diagonally.',
+    tipDouble: 'Tap to mark {mark}, double tap for a critter',
     smartWrap: true,
     combo: ['', '', 'Nice!', 'Great!', 'Awesome!', 'Wonderful!', 'Amazing!', 'UNREAL!']
   },
