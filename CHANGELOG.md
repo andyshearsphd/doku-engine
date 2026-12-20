@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.4.0 (2026-12-19)
+
+- Double tap is now the only way to play, in every game. A single tap marks an X, tapping an X (even long after) removes it and never makes a guess, and a fast second tap within `rules.doubleTapMs` (220 ms) places a critter.
+- Removed the "tap cycle" mode, the Controls row in Settings, `rules.controls` and `text.tipCycle`. Saved `controls` values and old config keys are ignored, so no game has to change.
+- How to play now says "Double tap to place one."
+
 ## 1.3.0 (2026-12-19)
 
 Four new options. Every default does nothing, so existing games look and play exactly as before (Ruedoku was compared screen by screen on 1.2.1 and 1.3.0 and all 13 screens are identical).

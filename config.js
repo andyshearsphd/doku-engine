@@ -147,9 +147,8 @@ window.CONFIG = {
     allowDiagonalTouch: false,
     lives: 3, hints: 1, hintCap: 3,
     autoMarks: false,
-    controls: "cycle",     // "cycle" (tap, tap again) or "double"
     unlockAll: false,      // true opens every level, handy while testing
-    doubleTapMs: 220       // in double tap mode, how fast the second tap must come to place a critter
+    doubleTapMs: 220       // how fast the second tap must come to place a critter
   },
 
   /* ---------- Words ---------- */
@@ -164,10 +163,9 @@ window.CONFIG = {
       "Place exactly one critter in every row.",
       "Place exactly one critter in every column.",
       "Place exactly one critter in every colored region.",
-      "Tap a square to mark where a critter can not be. Tap again to place one."
+      "Tap a square to mark where a critter can not be. Double tap to place one."
     ],
     noTouch: "Critters can not touch each other, not even at the corners.",
-    tipCycle: "Tap to mark {mark}, tap again for a critter",
     tipDouble: "Tap to mark {mark}, double tap to place a critter",
     smartWrap: true,   // keeps short words with the next word and breaks between sentences. false turns it off
     combo: ["", "", "Nice!", "Great!", "Awesome!", "Wonderful!", "Amazing!", "UNREAL!"]

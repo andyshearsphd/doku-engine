@@ -5,8 +5,13 @@ const { chromium } = require('playwright');
   const ctx = await br.newContext({ viewport: { width: 402, height: 874 }, hasTouch: true, isMobile: true });
   const page = await ctx.newPage(); const errs = []; page.on('pageerror', e => errs.push(String(e)));
   await page.goto(process.argv[2] + '/index.html'); await page.waitForTimeout(500);
+  if (process.argv[3] === 'cycle') { // simulate an old save that says controls: cycle, then reload
+    await page.evaluate(() => { const k = Object.keys(localStorage).find(x => x.indexOf('cat-puzzle-') === 0) || ('cat-puzzle-' + Engine.hashString(CONFIG.seed + '|' + CONFIG.title).toString(36)); const o = JSON.parse(localStorage.getItem(k) || '{}'); o.controls = 'cycle'; localStorage.setItem(k, JSON.stringify(o)); });
+    await page.reload(); await page.waitForTimeout(500);
+  }
+  // Settings must have no Controls row
   await page.tap('#btnSettingsHome', { force: true }); await page.waitForTimeout(300);
-  if (!(await page.evaluate(() => document.querySelector('#tgCtl').textContent.includes('Double')))) await page.tap('#tgCtl', { force: true });
+  const noCtl = await page.evaluate(() => !document.querySelector('#tgCtl') && !/Controls/.test(document.querySelector('#settingsSheet').textContent));
   await page.evaluate(() => document.querySelector('#ovSettings').classList.remove('active'));
   await page.tap('#btnPlay', { force: true }); await page.waitForTimeout(300);
   await page.tap('.lv:not(.locked)', { force: true }); await page.waitForTimeout(900);
@@ -31,7 +36,7 @@ const { chromium } = require('playwright');
   res.C_quickOnOldX = await state(w3); res.C_lives = await lives();
   // D: correct cell fast double = cat
   const r = 0, ci = r * n + sol[r]; if ((await state(ci)) === 'empty') { await page.tap(cell(ci), { force: true }); await page.waitForTimeout(40); await page.tap(cell(ci), { force: true }); await page.waitForTimeout(200); }
-  res.D_correctDouble = await state(ci);
+  res.D_correctDouble = await state(ci); res.noControlsRow = noCtl;
   // E: undo after a mark
   await page.waitForTimeout(400);
   console.log(JSON.stringify(res), 'errors', JSON.stringify(errs));

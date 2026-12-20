@@ -35,16 +35,15 @@ var DEFAULTS = {
   },
   cameos: [],
   rare: { enabled: false, name: 'Surprise', art: '', color: '#cf9560', image: '', chance: 0.001, hash: 'rare', line: '' },
-  rules: { allowDiagonalTouch: false, lives: 3, hints: 1, hintCap: 3, autoMarks: false, controls: 'cycle', unlockAll: false, doubleTapMs: 220 },
+  rules: { allowDiagonalTouch: false, lives: 3, hints: 1, hintCap: 3, autoMarks: false, unlockAll: false, doubleTapMs: 220 },
   about: { photo: '', caption: '', paragraphs: [] },
   text: {
     play: 'Play', continueGame: 'Continue', daily: 'Daily puzzle', levels: 'Levels', settings: 'Settings', help: 'How to play', helpShort: 'Help',
     winTitle: 'You did it!', loseTitle: 'Out of lives!', loseText: '',
     next: 'Next level', retry: 'Try again', backToLevels: 'Levels', loading: 'Setting up the board...',
     allDone: 'You finished every level!', celebrate: '{name} approves.',
-    howTo: ['Place exactly one critter in every row.', 'Place exactly one critter in every column.', 'Place exactly one critter in every colored region.', 'Tap a square to mark where a critter can not be. Tap again to place one.'],
+    howTo: ['Place exactly one critter in every row.', 'Place exactly one critter in every column.', 'Place exactly one critter in every colored region.', 'Tap a square to mark where a critter can not be. Double tap to place one.'],
     noTouch: 'Critters can not touch each other, not even at the corners.',
-    tipCycle: 'Tap to mark {mark}, tap again for a critter',
     tipDouble: 'Tap to mark {mark}, double tap to place a critter',
     smartWrap: true,
     combo: ['', '', 'Nice!', 'Great!', 'Awesome!', 'Wonderful!', 'Amazing!', 'UNREAL!']
@@ -176,7 +175,7 @@ function candy(i) { var c = C.theme.candy; return c[i % c.length]; }
 })();
 
 /* ================= saved progress ================= */
-var S = { done: {}, daily: {}, bank: 0, sound: true, auto: false, patterns: false, controls: C.rules.controls, cur: null };
+var S = { done: {}, daily: {}, bank: 0, sound: true, auto: false, patterns: false, cur: null };
 try { var raw = localStorage.getItem(SKEY); if (raw) S = Object.assign(S, JSON.parse(raw)); } catch (e) { }
 function persist() { try { localStorage.setItem(SKEY, JSON.stringify(S)); } catch (e) { } }
 
@@ -556,7 +555,7 @@ function startDaily(date, restore) {
     showLoading(false);
   }, 40);
 }
-function tipText() { return (S.controls === 'double' ? C.text.tipDouble : C.text.tipCycle).replace('{mark}', C.icons.mark); }
+function tipText() { return C.text.tipDouble.replace('{mark}', C.icons.mark); }
 function newGame(kind, id, puz, title, restore) {
   var n = puz.n, cells = new Uint8Array(n * n), locked = {};
   var lv = kind === 'level' ? levelCfg(id) : null;
@@ -733,27 +732,21 @@ function onCell(i) {
   if (!G || G.over || G.locked[i]) return;
   actx(); lastAct = Date.now();
   if (G.cells[i] === 4) { sfx.bad(); anim(i, 'shake'); return; }
-  if (S.controls === 'double') {
-    /* the X shows at once. A quick second tap on a square that was just marked swaps the X for a critter try.
-       Tapping an older X removes it, and a second tap right after can never become a critter try. */
-    var now = Date.now(), last = G.pendingTap, win = C.rules.doubleTapMs || 220;
-    if (G.cells[i] === 2) { sfx.tap(); return; }
-    if (last.i === i && last.marked && now - last.t < win) {
-      G.pendingTap = {};
-      G.cells[i] = last.prev; G.history.pop(); paintCell(i); recomputeAuto();
-      tryCat(i);
-      return;
-    }
-    if (G.cells[i] === 1) { G.pendingTap = {}; setState(i, 0); return; }
-    var prev = G.cells[i];
-    setState(i, 1);
-    G.pendingTap = { i: i, t: now, marked: true, prev: prev };
+  /* the X shows at once. A quick second tap on a square that was just marked swaps the X for a critter try.
+     Tapping an older X removes it, and a second tap right after can never become a critter try. */
+  var now = Date.now(), last = G.pendingTap, win = C.rules.doubleTapMs || 220;
+  if (G.cells[i] === 2) { sfx.tap(); return; }
+  if (last.i === i && last.marked && now - last.t < win) {
+    G.pendingTap = {};
+    G.cells[i] = last.prev; G.history.pop(); paintCell(i); recomputeAuto();
+    tryCat(i);
     return;
   }
-  var s = G.cells[i];
-  if (s === 0) setState(i, 1);
-  else if (s === 1 || s === 3) tryCat(i);
-  else if (s === 2) sfx.tap();
+  if (G.cells[i] === 1) { G.pendingTap = {}; setState(i, 0); return; }
+  var prev = G.cells[i];
+  setState(i, 1);
+  G.pendingTap = { i: i, t: now, marked: true, prev: prev };
+  return;
 }
 function setState(i, v) {
   snapshot();
@@ -955,13 +948,11 @@ function renderSettings() {
     '<div class="row">Sound<button class="toggle ' + (S.sound ? 'on' : '') + '" id="tgSound">' + (S.sound ? 'On' : 'Off') + '</button></div>' +
     '<div class="row">Auto mark<button class="toggle ' + (S.auto ? 'on' : '') + '" id="tgAssist">' + (S.auto ? 'On' : 'Off') + '</button></div>' +
     '<div class="row">Patterns<button class="toggle ' + (S.patterns ? 'on' : '') + '" id="tgPat">' + (S.patterns ? 'On' : 'Off') + '</button></div>' +
-    '<div class="row">Controls<button class="toggle on" id="tgCtl">' + (S.controls === 'double' ? 'Double tap' : 'Tap cycle') + '</button></div>' +
     '<div class="row">Reset progress<button class="toggle" id="tgReset" style="' + (resetArmed ? 'background:#ff6b6b;color:#fff' : '') + '">' + (resetArmed ? 'Tap to confirm' : 'Reset') + '</button></div>' +
     '<button class="btn" id="setOk" style="margin-top:14px">OK</button>';
   $('#tgSound').onclick = function () { S.sound = !S.sound; persist(); renderSettings(); };
   $('#tgAssist').onclick = function () { S.auto = !S.auto; persist(); renderSettings(); if (G && !G.over) recomputeAuto(); };
   $('#tgPat').onclick = function () { S.patterns = !S.patterns; persist(); applyPatterns(); renderSettings(); };
-  $('#tgCtl').onclick = function () { S.controls = S.controls === 'double' ? 'cycle' : 'double'; persist(); renderSettings(); if (G) $('#tip').textContent = tipText(); };
   $('#tgReset').onclick = function () {
     if (!resetArmed) { resetArmed = true; renderSettings(); return; }
     S.done = {}; S.daily = {}; S.cur = null; persist(); G = null;
