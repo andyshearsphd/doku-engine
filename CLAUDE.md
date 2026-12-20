@@ -9,6 +9,7 @@ Read `ARCHITECTURE.md` for the code map, `README.md` for usage. You should not n
 - Never use em dashes or en dashes in any written material or file (check: `grep -c -P "\x{2014}|\x{2013}"` must print 0).
 - Never guess. If something cannot be confirmed (sounds cannot be heard here, the live site may not be reachable), say so plainly.
 - Keep both READMEs current: this repo's, and the game repo's you touched.
+- Gameplay changes (controls, rules, timing, scoring) apply to every game, with no option and no default that preserves the old behavior, unless Andy says otherwise. Content changes (text, art, sounds, colors) can be config options. After a gameplay change, all games are kept up to date: sync them all and push them, and tell Andy each version. (Until he says otherwise, Boobadoku is deliberately held back; ask before syncing it.)
 
 ## Repos
 
@@ -20,7 +21,7 @@ Read `ARCHITECTURE.md` for the code map, `README.md` for usage. You should not n
 
 1. New game: `sh tools/new-game.sh ../NewGame`, then edit its `config.js` and `critters.js`.
 2. Engine change: edit `engine/`, test it in a game (run the screenshot, tap and wrap tests, see README, Testing). Then bump `VERSION` and `engine/version.js` together (patch for a fix, minor for something new, major if games must change their content files), add a `CHANGELOG.md` entry, update the "Games on this engine" table in the README, commit as `X.Y.Z: summary` and push `main`. No tags.
-3. Game update to a new engine: `sh tools/sync.sh ../Game`, test, bump the game's `build`, update the README table, push the game.
+3. Game update to a new engine (do it for every game after a gameplay change): `sh tools/sync.sh ../Game`, test, bump the game's `build`, update the README table, push the game.
 4. After any push, tell Andy the version number (the game's own and the engine's).
 
 ## Environment notes

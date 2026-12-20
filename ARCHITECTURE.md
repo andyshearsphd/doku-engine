@@ -75,6 +75,6 @@ Host moments: welcome, start, daily, back, place, mark, wrong, hint, undo, idle,
 
 ## Rules for changing the engine
 
-1. Engine code never contains game specific names, text or art. If a game needs something different, add a config option with a default that does nothing.
+1. Engine code never contains game specific names, text or art. If a game needs different content (words, art, sounds, colors), add a config option. A change to how the game plays (controls, rules, timing, scoring) is NOT an option: it changes for every game, and every game is synced to it. Add a gameplay option only if Andy asks for one.
 2. A change that could alter an existing game's look or puzzles must be proved harmless with `tests/screens.js` (see README): build the old and new, compare screenshots pixel by pixel.
 3. Release: bump `VERSION` and `engine/version.js`, update `CHANGELOG.md` and the README games table, commit as `X.Y.Z: summary`, push `main`. No tags. Games update only when asked, with `tools/sync.sh`.
