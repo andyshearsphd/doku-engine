@@ -45,6 +45,7 @@ var DEFAULTS = {
     noTouch: 'Critters can not touch each other, not even at the corners.',
     tipCycle: 'Tap to mark {mark}, tap again for a critter',
     tipDouble: 'Tap to mark {mark}, double tap to place a critter',
+    smartWrap: true,
     combo: ['', '', 'Nice!', 'Great!', 'Awesome!', 'Wonderful!', 'Amazing!', 'UNREAL!']
   },
   levels: DEFAULT_LEVELS,
@@ -97,6 +98,36 @@ function eggRoll() {
 function $(s) { return document.querySelector(s); }
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
 function nl(s) { return esc(s).replace(/\n/g, '<br>'); }
+/* smart wrap: keep short words (I, a, to, of, in ...) with the word after them, never leave one word alone on the last
+   line, and when a text has several sentences keep each sentence whole so lines break between sentences when they can */
+function glueLine(line) {
+  var w = line.split(' ');
+  if (w.length < 2) return line;
+  var out = w[0];
+  for (var i = 1; i < w.length; i++) {
+    var prev = w[i - 1], bare = prev.replace(/[^A-Za-z\u00C0-\u024F']/g, '');
+    var short = bare.length > 0 && bare.length <= 2 && !/[.!?,;:]$/.test(prev);
+    var lastTwo = i === w.length - 1 && w.length > 2;
+    out += (short || lastTwo ? '\u00A0' : ' ') + w[i];
+  }
+  return out;
+}
+function glue(s) {
+  s = String(s == null ? '' : s);
+  if (C.text.smartWrap === false) return s;
+  return s.split('\n').map(glueLine).join('\n');
+}
+/* sw(s, f): the wrapped text as HTML. f escapes a piece (esc by default, emph for bold words) */
+function swrap(s, f) {
+  f = f || esc; s = String(s == null ? '' : s);
+  if (C.text.smartWrap === false) return f(s).replace(/\n/g, '<br>');
+  return s.split('\n').map(function (line) {
+    var sents = line.replace(/([.!?\u2026]["')\u201D]?) +(?=[^a-z\s])/g, '$1\u0001').split('\u0001');
+    if (sents.length < 2) return f(glueLine(line));
+    return sents.map(function (t) { return '<span class="sn">' + f(glueLine(t)) + '</span>'; }).join(' ');
+  }).join('<br>');
+}
+window.DokuText = { glue: glue, sw: swrap };
 function fmt(sec) { sec = Math.max(0, Math.floor(sec)); return Math.floor(sec / 60) + ':' + ('0' + (sec % 60)).slice(-2); }
 function pad2(n) { return ('0' + n).slice(-2); }
 function dateKey(d) { d = d || new Date(); return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()); }
@@ -303,7 +334,7 @@ function say(kind, mood, chance, forceRue) {
   if (chance !== undefined && Math.random() > chance) return;
   var sp = speak(kind, forceRue); if (!sp) return;
   var av = $('#hostAv');
-  $('#hostSay').textContent = sp.t;
+  $('#hostSay').innerHTML = swrap(sp.t);
   if (kind === 'start' || kind === 'daily') meow(sp.name);
   av.innerHTML = '<div class="face">' + sp.face() + '</div>' + nameTag(sp);
   bump(av, mood === 'bad' ? 'wobble' : 'talk');
@@ -313,7 +344,7 @@ function say(kind, mood, chance, forceRue) {
 function heroSay(fromTap) {
   if (!hostOn) return;
   var av = $('#heroAv'), sp = speak('welcome', !fromTap); if (!sp) return;
-  $('#heroSay').textContent = sp.t;
+  $('#heroSay').innerHTML = swrap(sp.t);
   if (fromTap) meow(sp.name);
   av.innerHTML = sp.isRue ? art(HOST_ART, true) : sp.face();
   bump(av, sp.isRue ? 'talk' : 'wobble');
@@ -483,7 +514,7 @@ function newGame(kind, id, puz, title, restore) {
 }
 function ollieSay() {
   if (!hostOn || !RARE.line) return;
-  $('#hostSay').innerHTML = emph(RARE.line || '');
+  $('#hostSay').innerHTML = swrap(RARE.line || '', emph);
   $('#hostAv').innerHTML = '<div class="face">' + avatarMix() + '</div><span class="nm rue">' + esc(H.name || 'Host') + '</span>';
   bump($('#hostAv'), 'wobble'); meow(H.name); lastAct = Date.now();
 }
@@ -723,10 +754,10 @@ function win() {
   for (var sk = 0; sk < 3; sk++) starsH += '<span class="st' + (sk < st ? '' : ' off') + '" style="--d:' + (0.45 + sk * 0.35) + 's">★</span>';
   var h = '<h2>' + esc(C.text.winTitle) + '</h2><div class="stars">' + starsH + '</div>';
   if (img) h += '<img class="winpic" src="' + esc(img) + '" alt="">';
-  if (msg) h += '<p>' + nl(msg) + '</p>';
+  if (msg) h += '<p>' + swrap(msg) + '</p>';
   if (hostOn) {
     var spk = eggRoll() || speak('win'); winWho = spk && spk.name;
-    if (spk) h += polaroid(spk.face(), spk.name) + '<div class="bubble up">' + esc(spk.t) + '</div>';
+    if (spk) h += polaroid(spk.face(), spk.name) + '<div class="bubble up">' + swrap(spk.t) + '</div>';
   } else {
     h += '<div class="catpic">' + catHtml(cat) + '</div><p class="meta">' + esc(C.text.celebrate.replace('{name}', cat.name)) + (cat.line ? '<br>' + esc(cat.line) : '') + '</p>';
   }
@@ -759,7 +790,7 @@ function bindWin(isLast) {
 }
 function lose() {
   pauseTimer(); G.over = true; S.cur = null; persist(); sfx.lose();
-  $('#loseSheet').innerHTML = '<h2>' + esc(C.text.loseTitle) + '</h2>' + (hostOn ? (function () { var sl = eggRoll() || speak('lose'); loseWho = sl && sl.name; return sl ? '<div class="catpic wobble" style="width:120px;height:120px">' + sl.face() + '</div><div style="margin:2px 0 8px">' + nameTag(sl) + '</div><div class="bubble up">' + esc(sl.t) + '</div>' : ''; })() : '') + (C.text.loseText ? '<p>' + esc(C.text.loseText) + '</p>' : '') +
+  $('#loseSheet').innerHTML = '<h2>' + esc(C.text.loseTitle) + '</h2>' + (hostOn ? (function () { var sl = eggRoll() || speak('lose'); loseWho = sl && sl.name; return sl ? '<div class="catpic wobble" style="width:120px;height:120px">' + sl.face() + '</div><div style="margin:2px 0 8px">' + nameTag(sl) + '</div><div class="bubble up">' + swrap(sl.t) + '</div>' : ''; })() : '') + (C.text.loseText ? '<p>' + esc(C.text.loseText) + '</p>' : '') +
     '<button class="btn" id="loseRetry">' + esc(C.text.retry) + '</button><button class="btn alt" id="loseBack">' + esc(C.text.backToLevels) + '</button>';
   setTimeout(function () {
     openOv('ovLose'); if (loseWho) meow(loseWho, true);
@@ -803,10 +834,10 @@ function openFinale(n) {
   $('#finaleTitle').innerHTML = h;
   var special = !!def.art && def !== C.finale && (def.name || def.art !== HOST_ART) && def.art !== HOST_ART;
   var who = special ? (def.name || '') : '';
-  $('#finaleSay').textContent = def.quote || '';
+  $('#finaleSay').innerHTML = swrap(def.quote || '');
   $('#finaleWho').innerHTML = who ? '<span class="nm">' + esc(who) + '</span>' : '';
   $('#finaleSub').textContent = (def.sub || '').replace('{n}', finaleN);
-  $('#finaleMore').textContent = def.more || '';
+  $('#finaleMore').innerHTML = swrap(def.more || '');
   $('#finaleBack').textContent = def.playOn || 'Play on';
   $('#finaleLevels').textContent = C.text.backToLevels;
   var showHost = hostOn || special;
@@ -822,7 +853,7 @@ function openFinale(n) {
 function openHelp() {
   var rules = C.text.howTo.slice();
   if (!ALLOW_DIAG) rules.splice(Math.min(3, rules.length), 0, C.text.noTouch);
-  $('#helpSheet').innerHTML = '<h2>' + esc(C.text.help) + '</h2><ul>' + rules.map(function (r) { return '<li>' + esc(r) + '</li>'; }).join('') +
+  $('#helpSheet').innerHTML = '<h2>' + esc(C.text.help) + '</h2><ul>' + rules.map(function (r) { return '<li>' + swrap(r) + '</li>'; }).join('') +
     '</ul><button class="btn" id="helpOk">OK</button>';
   openOv('ovHelp');
   $('#helpOk').onclick = function () { closeOv('ovHelp'); };
@@ -867,7 +898,7 @@ $('#btnSettingsHome').onclick = openSettings;
 $('#btnAboutHome').onclick = function () {
   var A = C.about || DEFAULTS.about;
   $('#aboutPic').src = A.photo; $('#aboutPic').alt = A.caption || ''; $('#aboutCap').textContent = A.caption || '';
-  $('#aboutText').innerHTML = (A.paragraphs || []).map(function (p) { return '<p>' + esc(p) + '</p>'; }).join('');
+  $('#aboutText').innerHTML = (A.paragraphs || []).map(function (p) { return '<p>' + swrap(p) + '</p>'; }).join('');
   show('about'); sfx.tap();
 };
 $('#aboutBack').onclick = function () { show('home'); sfx.tap(); };

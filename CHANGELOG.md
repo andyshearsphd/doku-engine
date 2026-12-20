@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.2.0
+
+- Smart text wrap. Short words (I, a, to, of, in and other words of one or two letters) stay with the word after them, and a text never ends with one word alone on the last line.
+- When a text has several sentences, each sentence is kept whole so lines break between sentences when they can. Example: "Press the pink button. I believe in you. I also believe in snacks." now breaks after "you." instead of stranding the "I".
+- Speech bubbles, win and lose bubbles, level messages, the milestone quote and "more" text, About paragraphs and Help rules all use it. Balanced line lengths (`text-wrap: balance`) where the browser supports it.
+- New `text.smartWrap` config option (default true). Put `\n` in any text to force a line break by hand.
+- New `tests/wrap.js` counts orphan lines in a game's text before and after.
+
 ## v1.1.0
 
 - Fix: in double tap mode you could not take off an X by tapping it again, because the X waited 300 ms for a possible second tap and a quick second tap counted as a critter guess.

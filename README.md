@@ -4,7 +4,7 @@ A reusable engine for "one critter per row, column and colored region" logic puz
 
 It is plain HTML, CSS and JavaScript with no build step, made for phones (portrait, saved to the iPhone Home Screen) and hosted on GitHub Pages.
 
-**Current version: v1.1.0** (see `CHANGELOG.md` and the git tags). The first game built on it is [Ruedoku](https://github.com/andyshearsphd/Ruedoku).
+**Current version: v1.2.0** (see `CHANGELOG.md` and the git tags). The first game built on it is [Ruedoku](https://github.com/andyshearsphd/Ruedoku).
 
 Working on the engine itself? Read `CLAUDE.md` and `ARCHITECTURE.md` first. They hold the code map, the saved data format and the change rules.
 
@@ -97,6 +97,7 @@ CHANGELOG.md      release notes
 tools/            new-game.sh, update-engine.sh, release.sh
 tests/screens.js  screenshot run for regression checks
 tests/taps.js     double tap timing checks
+tests/wrap.js     orphan check for speech text
 ```
 
 ## Testing

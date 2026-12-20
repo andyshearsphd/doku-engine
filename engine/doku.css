@@ -257,3 +257,7 @@ button { font-family: inherit; font-weight: 800; color: inherit; border: 0; back
 @keyframes starpulse { 0%, 100% { transform: scale(.35); opacity: .3; } 50% { transform: scale(1.1); opacity: 1; } }
 @media (max-height: 700px) { .btn { padding: 11px 14px; font-size: 18px; margin: 7px auto 9px; } .logo { font-size: 54px; } }
 @media (prefers-reduced-motion: reduce) { .rue-anim * , .logo span, #bg span, .sp, .lv.current { animation: none !important; } }
+
+/* smart wrap: even out the lines of speech and message text (browsers without support ignore it) */
+.bubble, .sheet p, .abouttext p, #finaleSay, #finaleMore, #helpSheet li, .sn { text-wrap: balance; }
+.sn { display: inline-block; }

@@ -169,6 +169,7 @@ window.CONFIG = {
     noTouch: "Critters can not touch each other, not even at the corners.",
     tipCycle: "Tap to mark {mark}, tap again for a critter",
     tipDouble: "Tap to mark {mark}, double tap to place a critter",
+    smartWrap: true,   // keeps short words with the next word and breaks between sentences. false turns it off
     combo: ["", "", "Nice!", "Great!", "Awesome!", "Wonderful!", "Amazing!", "UNREAL!"]
   },
 
