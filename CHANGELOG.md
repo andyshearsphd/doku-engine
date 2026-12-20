@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.6.3 (2026-12-20)
+
+- Fix: the 1.6.2 Help change split "Double tap" across two lines. The Help list is back to one block per sentence, and those blocks now fill each line before wrapping instead of balancing their lines, so "Tap a square to put an X where" fills the first line. Everything else keeps balanced wrapping.
+
 ## 1.6.2 (2026-12-20)
 
 - Fix: on the milestone screens (every 100 levels, and bigger ones), the paper confetti burst now flies behind the quote, the words and the buttons, like the falling confetti already did. It used to cover the quote for its first two seconds.

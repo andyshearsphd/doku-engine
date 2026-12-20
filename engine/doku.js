@@ -940,7 +940,7 @@ function openFinale(n) {
 function openHelp() {
   var rules = C.text.howTo.slice();
   if (!ALLOW_DIAG) rules.splice(Math.min(3, rules.length), 0, C.text.noTouch);
-  $('#helpSheet').innerHTML = '<h2>' + esc(C.text.help) + '</h2><ul>' + rules.map(function (r) { return '<li>' + esc(glue(r)) + '</li>'; }).join('') +
+  $('#helpSheet').innerHTML = '<h2>' + esc(C.text.help) + '</h2><ul>' + rules.map(function (r) { return '<li>' + swrap(r) + '</li>'; }).join('') +
     '</ul><button class="btn" id="helpOk">OK</button>';
   openOv('ovHelp');
   $('#helpOk').onclick = function () { closeOv('ovHelp'); };
