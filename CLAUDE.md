@@ -12,19 +12,19 @@ Read `ARCHITECTURE.md` for the code map, `README.md` for usage. You should not n
 
 ## Repos
 
-- `andyshearsphd/doku-engine`: this repo. Versioned with git tags (v1.0.0, ...).
-- `andyshearsphd/Ruedoku`: game 1, a cat puzzle gift for his partner. Live at https://andyshearsphd.github.io/Ruedoku/. Built on engine v1.0.0, its own version v41. Never change its `seed` ("ruedoku-2026") or `title` ("Ruedoku").
+- `andyshearsphd/doku-engine`: this repo. Versioned by the `VERSION` file, `CHANGELOG.md` and commit messages (no git tags), like Kombat-engine.
+- `andyshearsphd/Ruedoku`: game 1, a cat puzzle gift for his partner. Live at https://andyshearsphd.github.io/Ruedoku/. Built on engine 1.2.1 (see its `engine/VERSION`), its own version in `config.js` `build` (v44 at last update). Never change its `seed` ("ruedoku-2026") or `title` ("Ruedoku").
 - Game 2: not started. It will be a new repo made with `tools/new-game.sh`.
 
 ## Workflow
 
 1. New game: `sh tools/new-game.sh ../NewGame`, then edit its `config.js` and `critters.js`.
-2. Engine change: edit `engine/`, run the screenshot test against before and after (README, Testing), update `CHANGELOG.md`, `tools/release.sh X.Y.Z`, push `main --tags`.
-3. Game update to a new engine: `tools/update-engine.sh ../Game`, test, bump the game's `build`, push.
-4. After any push, tell Andy the version number.
+2. Engine change: edit `engine/`, test it in a game (run the screenshot, tap and wrap tests, see README, Testing). Then bump `VERSION` and `engine/version.js` together (patch for a fix, minor for something new, major if games must change their content files), add a `CHANGELOG.md` entry, update the "Games on this engine" table in the README, commit as `X.Y.Z: summary` and push `main`. No tags.
+3. Game update to a new engine: `sh tools/sync.sh ../Game`, test, bump the game's `build`, update the README table, push the game.
+4. After any push, tell Andy the version number (the game's own and the engine's).
 
 ## Environment notes
 
-- Pushing a git tag was refused with a 403 by the session proxy once (code pushes were fine). If a tag push fails, say so and ask Andy; do not work around it through other tools without his approval.
+- The session proxy refuses git tag pushes (403), which is why versions are not tags. Do not try to work around proxy refusals.
 - Tests use Playwright with `/usr/bin/google-chrome --no-sandbox`. Taps need `{force: true}` because elements animate. Seed `Math.random` and use `animations: 'disabled'` for repeatable screenshots (`tests/screens.js` does).
 - iPhone Home Screen shortcuts cache old versions: after an update, delete and re-add the shortcut.

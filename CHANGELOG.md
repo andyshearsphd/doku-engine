@@ -1,6 +1,13 @@
 # Changelog
 
-## v1.2.0
+## 1.2.1 (2026-12-19)
+
+- Versions now work like Kombat-engine: a root `VERSION` file, `## X.Y.Z (date)` headings here, commits named `X.Y.Z: summary`, and no git tags.
+- `tools/sync.sh` replaces `update-engine.sh` and `release.sh`. It copies the engine into a game, writes `engine/VERSION` and `engine/version.js`, and updates the `?v=` cache stamps.
+- Every engine file (scripts and styles) now carries a `?v=` cache stamp in `index.html`, so a phone never keeps an old copy of an engine file after an update.
+- The engine version is written without a leading v (`1.2.1`).
+
+## 1.2.0 (2026-12-19)
 
 - Smart text wrap. Short words (I, a, to, of, in and other words of one or two letters) stay with the word after them, and a text never ends with one word alone on the last line.
 - When a text has several sentences, each sentence is kept whole so lines break between sentences when they can. Example: "Press the pink button. I believe in you. I also believe in snacks." now breaks after "you." instead of stranding the "I".
@@ -8,7 +15,7 @@
 - New `text.smartWrap` config option (default true). Put `\n` in any text to force a line break by hand.
 - New `tests/wrap.js` counts orphan lines in a game's text before and after.
 
-## v1.1.0
+## 1.1.0 (2026-12-19)
 
 - Fix: in double tap mode you could not take off an X by tapping it again, because the X waited 300 ms for a possible second tap and a quick second tap counted as a critter guess.
 - The X now appears at once. Tapping an older X removes it right away, and a quick second tap after that can never become a critter guess.
@@ -16,7 +23,7 @@
 - Double tap window is now 220 ms and is set by `rules.doubleTapMs` in `config.js`.
 - New `tests/taps.js` checks these tap timings.
 
-## v1.0.0
+## 1.0.0 (2026-12-19)
 
 First release. Extracted from Ruedoku v40.
 
@@ -26,4 +33,4 @@ First release. Extracted from Ruedoku v40.
 - Words that used to be fixed (combo words, tip text, the no touch rule) are config options
 - `data-engine` attribute on the page reports the engine version
 - Title screen keeps spaces in multi word titles
-- Starter template with placeholder critters, `new-game.sh`, `update-engine.sh`, `release.sh`
+- Starter template with placeholder critters, `new-game.sh` and an update script

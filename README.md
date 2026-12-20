@@ -4,7 +4,7 @@ A reusable engine for "one critter per row, column and colored region" logic puz
 
 It is plain HTML, CSS and JavaScript with no build step, made for phones (portrait, saved to the iPhone Home Screen) and hosted on GitHub Pages.
 
-**Current version: v1.2.0** (see `CHANGELOG.md` and the git tags). The first game built on it is [Ruedoku](https://github.com/andyshearsphd/Ruedoku).
+**Current version: see `VERSION`** (1.2.1 when this was written; `CHANGELOG.md` lists every release). The first game built on it is [Ruedoku](https://github.com/andyshearsphd/Ruedoku).
 
 Working on the engine itself? Read `CLAUDE.md` and `ARCHITECTURE.md` first. They hold the code map, the saved data format and the change rules.
 
@@ -58,25 +58,29 @@ Leave any of them empty or off and they do nothing. `config.js` in this repo doc
 
 ## Versions
 
-The engine is versioned with git tags (`v1.0.0`, `v1.1.0`, and so on). Each game keeps its **own pinned copy** of `engine/`, and `engine/version.js` inside it says which tag it came from. The page also exposes it as `data-engine` on the `<html>` element. A game only changes engine version when you decide to.
+The current version is in `VERSION`, and `CHANGELOG.md` lists what changed in each release. There are no git tags; a release is a commit named `X.Y.Z: short summary`, the same way Kombat-engine does it.
 
-Update a game to a newer engine on purpose:
+Each game keeps its **own pinned copy** of `engine/`, and `engine/VERSION` inside it says which release it came from. The page also exposes it as `data-engine` on the `<html>` element. A game only changes engine version when you decide to.
 
-```sh
-cd doku-engine && git pull && git checkout v1.1.0
-sh tools/update-engine.sh ../my-game
-```
+Version numbers: patch (1.2.0 to 1.2.1) for a fix, minor (1.2.0 to 1.3.0) for something new, major (2.0.0) if games must change their `config.js` or `critters.js`.
 
-Then check the game, bump its `build` in `config.js`, and push.
-
-Cut a new engine release (maintainers):
+Update a game to the current engine on purpose:
 
 ```sh
-sh tools/release.sh 1.1.0     # stamps engine/version.js, commits, tags v1.1.0
-git push origin main --tags
+sh tools/sync.sh ../my-game
 ```
 
-Update `CHANGELOG.md` first.
+That copies `engine/` in, writes the version, and updates the `?v=` cache stamps in the game's `index.html`. Then test the game, bump its `build` in `config.js`, and push.
+
+Cut a new engine release: change `engine/` and test it in one game, bump `VERSION` and `engine/version.js` together, add a `CHANGELOG.md` entry, update the table below, then commit as `X.Y.Z: summary` and push.
+
+## Games on this engine
+
+The table shows the engine version each game actually has in its `engine/VERSION`. Change a row only when that game is synced and pushed.
+
+| Game | Repo | Engine version |
+| --- | --- | --- |
+| Ruedoku | [andyshearsphd/Ruedoku](https://github.com/andyshearsphd/Ruedoku) | 1.2.1 |
 
 ## Layout
 
@@ -90,11 +94,12 @@ engine/
   doku.js         the game
   doku.css        the styles
   shell.js        the page markup
-  version.js      the engine version stamp
+  version.js      the engine version stamp (matches VERSION)
 ARCHITECTURE.md   code map, config keys, saved data, change rules
 CLAUDE.md         read-first notes for working on the engine
 CHANGELOG.md      release notes
-tools/            new-game.sh, update-engine.sh, release.sh
+VERSION           the current engine version
+tools/            new-game.sh, sync.sh
 tests/screens.js  screenshot run for regression checks
 tests/taps.js     double tap timing checks
 tests/wrap.js     orphan check for speech text

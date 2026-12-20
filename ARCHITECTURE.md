@@ -6,12 +6,12 @@ A code map so a change can be made without reading every file. Section names bel
 
 1. `config.js` sets `window.CONFIG` (the game's settings, merged over `DEFAULTS` in `doku.js`)
 2. `critters.js` sets `window.CRITTERS` (`art`: id to drawing function, `background`: list of ids)
-3. `engine/version.js` sets `window.DOKU_ENGINE_VERSION`
+3. `engine/version.js` sets `window.DOKU_ENGINE_VERSION` (same number as `VERSION`)
 4. `engine/engine.js` sets `window.Engine` (pure puzzle logic, no DOM, also works in Node)
 5. `engine/shell.js` inserts the page markup into `<body>` (all screens and overlays)
 6. `engine/doku.js` runs the game inside one IIFE. Nothing in it is reachable from outside except the globals `Engine`, `CONFIG`, `CRITTERS`.
 
-`engine/doku.css` is linked in the `<head>` with `?v=<engine version>` to bust caches.
+Every engine file in `index.html` carries `?v=<engine version>` to bust caches; `tools/sync.sh` rewrites the stamps.
 
 ## engine/engine.js (puzzle logic)
 
@@ -77,4 +77,4 @@ Host moments: welcome, start, daily, back, place, mark, wrong, hint, undo, idle,
 
 1. Engine code never contains game specific names, text or art. If a game needs something different, add a config option with a default that does nothing.
 2. A change that could alter an existing game's look or puzzles must be proved harmless with `tests/screens.js` (see README): build the old and new, compare screenshots pixel by pixel.
-3. Cut a release with `tools/release.sh X.Y.Z` after updating `CHANGELOG.md`, and push main and the tag. Games update only when asked, with `tools/update-engine.sh`.
+3. Release: bump `VERSION` and `engine/version.js`, update `CHANGELOG.md` and the README games table, commit as `X.Y.Z: summary`, push `main`. No tags. Games update only when asked, with `tools/sync.sh`.
