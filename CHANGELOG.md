@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.7.0 (2026-12-20)
+
+- Board lines: the line between two squares of the same region is now fainter, and the line between squares of different regions is darker, so the colored regions read as clear shapes. The board's outer border is unchanged. Lines use the theme `ink` color. This applies to every game, with no option.
+
 ## 1.6.4 (2026-12-20)
 
 - Fix: smart wrap no longer glues a lone capital letter (other than "A" and "I"), such as the "X" in "put an X where", to the word after it. That glue is what made the Help line break after "Tap a square to put". The Help list is back to the 1.6.1 behavior otherwise (balanced sentence blocks), which undoes the 1.6.3 change that could leave "can't go." alone on a line.
