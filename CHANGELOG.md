@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.5.1 (2026-12-19)
+
+- Fix: the double tap window is now 350 ms (was 220 ms). On a real phone a normal double tap is slower than 220 ms, so the second tap counted as "remove the X" and no critter was ever placed. Games can still set `rules.doubleTapMs`.
+
 ## 1.5.0 (2026-12-19)
 
 - New option `text.winTitles`: a list of three win titles, used for 1, 2 and 3 stars, so a game can save its best word for a flawless win. Empty (the default) keeps using `winTitle` for every win, so no game changes.

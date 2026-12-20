@@ -37,7 +37,11 @@ const { chromium } = require('playwright');
   // D: correct cell fast double = cat
   const r = 0, ci = r * n + sol[r]; if ((await state(ci)) === 'empty') { await page.tap(cell(ci), { force: true }); await page.waitForTimeout(40); await page.tap(cell(ci), { force: true }); await page.waitForTimeout(200); }
   res.D_correctDouble = await state(ci); res.noControlsRow = noCtl;
-  // E: undo after a mark
+  // E: a relaxed double tap (about 280 ms between taps) must place a critter try
+  const w4 = wrong.find(x => x !== w1 && x !== w2 && x !== w3);
+  await page.tap(cell(w4), { force: true }); await page.waitForTimeout(250); await page.tap(cell(w4), { force: true }); await page.waitForTimeout(150);
+  res.E_slowDouble = await state(w4);
+  // F: undo after a mark
   await page.waitForTimeout(400);
   console.log(JSON.stringify(res), 'errors', JSON.stringify(errs));
   await br.close();

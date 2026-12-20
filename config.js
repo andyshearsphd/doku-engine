@@ -148,7 +148,7 @@ window.CONFIG = {
     lives: 3, hints: 1, hintCap: 3,
     autoMarks: false,
     unlockAll: false,      // true opens every level, handy while testing
-    doubleTapMs: 220       // how fast the second tap must come to place a critter
+    doubleTapMs: 350       // how fast (in ms) the second tap must come to place a critter. Raise it if double taps are missed
   },
 
   /* ---------- Words ---------- */
