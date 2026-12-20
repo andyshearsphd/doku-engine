@@ -1,6 +1,6 @@
 # Working on doku-engine (read this first)
 
-Read `ARCHITECTURE.md` for the code map, `README.md` for usage. You should not need to scan the code base.
+Read `ARCHITECTURE.md` for the code map, `README.md` for usage, `ROADMAP.md` for upgrade ideas Andy wants kept for later. You should not need to scan the code base.
 
 ## Standing rules from the owner (Andy)
 

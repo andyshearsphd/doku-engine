@@ -100,6 +100,7 @@ engine/
 ARCHITECTURE.md   code map, config keys, saved data, change rules
 CLAUDE.md         read-first notes for working on the engine
 CHANGELOG.md      release notes
+ROADMAP.md        longer term upgrade ideas, not started
 VERSION           the current engine version
 tools/            new-game.sh, sync.sh
 tests/screens.js  screenshot run for regression checks
