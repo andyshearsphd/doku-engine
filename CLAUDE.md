@@ -9,13 +9,13 @@ Read `ARCHITECTURE.md` for the code map, `README.md` for usage. You should not n
 - Never use em dashes or en dashes in any written material or file (check: `grep -c -P "\x{2014}|\x{2013}"` must print 0).
 - Never guess. If something cannot be confirmed (sounds cannot be heard here, the live site may not be reachable), say so plainly.
 - Keep both READMEs current: this repo's, and the game repo's you touched.
-- Gameplay changes (controls, rules, timing, scoring) apply to every game, with no option and no default that preserves the old behavior, unless Andy says otherwise. Content changes (text, art, sounds, colors) can be config options. After a gameplay change, all games are kept up to date: sync them all and push them, and tell Andy each version. (Until he says otherwise, Boobadoku is deliberately held back; ask before syncing it.)
+- Gameplay changes (controls, rules, timing, scoring) apply to every game, with no option and no default that preserves the old behavior, unless Andy says otherwise. Content changes (text, art, sounds, colors) can be config options. After a gameplay change, all games are kept up to date: sync them all and push them, and tell Andy each version.
 
 ## Repos
 
 - `andyshearsphd/doku-engine`: this repo. Versioned by the `VERSION` file, `CHANGELOG.md` and commit messages (no git tags), like Kombat-engine.
 - `andyshearsphd/Ruedoku`: game 1, a cat puzzle gift for his partner. Live at https://andyshearsphd.github.io/Ruedoku/. Built on engine 1.5.2 (see its `engine/VERSION`), its own version in `config.js` `build` (v48 at last update). Never change its `seed` ("ruedoku-2026") or `title` ("Ruedoku").
-- `andyshearsphd/Boobadoku`: game 2, a puzzle game for Andy's other partner. Built on engine 1.4.0 (v2). 27 board critters plus 12 cameo dogs, duo hosts Cunty and Tiddies, Gene as a frequent guest. Personal text stays in that repo, never here. Its `seed` ("boobadoku-2026") and `title` ("Boobadoku") must never change once it is gifted.
+- `andyshearsphd/Boobadoku`: game 2, a puzzle game for Andy's other partner. Built on engine 1.5.2 (v3). 27 board critters plus 12 cameo dogs, duo hosts Cunty and Tiddies, Gene as a frequent guest. Personal text stays in that repo, never here. Its `seed` ("boobadoku-2026") and `title` ("Boobadoku") must never change once it is gifted.
 
 ## Workflow
 
