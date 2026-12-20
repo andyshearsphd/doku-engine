@@ -39,7 +39,7 @@ var DEFAULTS = {
   about: { photo: '', caption: '', paragraphs: [] },
   text: {
     play: 'Play', continueGame: 'Continue', daily: 'Daily puzzle', levels: 'Levels', settings: 'Settings', help: 'How to play', helpShort: 'Help',
-    winTitle: 'You did it!', loseTitle: 'Out of lives!', loseText: '',
+    winTitle: 'You did it!', winTitles: [], loseTitle: 'Out of lives!', loseText: '',
     next: 'Next level', retry: 'Try again', backToLevels: 'Levels', loading: 'Setting up the board...',
     allDone: 'You finished every level!', celebrate: '{name} approves.',
     howTo: ['Place exactly one critter in every row.', 'Place exactly one critter in every column.', 'Place exactly one critter in every colored region.', 'Tap a square to mark where a critter can not be. Double tap to place one.'],
@@ -831,7 +831,8 @@ function win() {
   S.cur = null; persist();
   var starsH = '';
   for (var sk = 0; sk < 3; sk++) starsH += '<span class="st' + (sk < st ? '' : ' off') + '" style="--d:' + (0.45 + sk * 0.35) + 's">★</span>';
-  var h = '<h2>' + esc(C.text.winTitle) + '</h2><div class="stars">' + starsH + '</div>';
+  var wt = (C.text.winTitles && C.text.winTitles[st - 1]) || C.text.winTitle;
+  var h = '<h2>' + esc(wt) + '</h2><div class="stars">' + starsH + '</div>';
   if (img) h += '<img class="winpic" src="' + esc(img) + '" alt="">';
   if (msg) h += '<p>' + swrap(msg) + '</p>';
   if (hostOn) {

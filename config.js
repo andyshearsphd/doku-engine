@@ -155,7 +155,9 @@ window.CONFIG = {
   text: {
     play: "Play", continueGame: "Continue", daily: "Daily puzzle", levels: "Levels",
     settings: "Settings", help: "How to play",
-    winTitle: "You did it!", loseTitle: "Out of lives!", loseText: "",
+    winTitle: "You did it!",
+    winTitles: [],         // optional: three titles for 1, 2 and 3 stars, for example ["You made it!", "You did it!", "Perfect!"]. Empty uses winTitle for all
+    loseTitle: "Out of lives!", loseText: "",
     next: "Next level", retry: "Try again", backToLevels: "Levels",
     loading: "Setting up the board...",
     celebrate: "{name} approves.",

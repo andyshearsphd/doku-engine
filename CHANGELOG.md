@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.5.0 (2026-12-19)
+
+- New option `text.winTitles`: a list of three win titles, used for 1, 2 and 3 stars, so a game can save its best word for a flawless win. Empty (the default) keeps using `winTitle` for every win, so no game changes.
+
 ## 1.4.0 (2026-12-19)
 
 - Double tap is now the only way to play, in every game. A single tap marks an X, tapping an X (even long after) removes it and never makes a guess, and a fast second tap within `rules.doubleTapMs` (220 ms) places a critter.
