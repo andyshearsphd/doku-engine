@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.8.2 (2026-12-20)
+
+Timing change for every game, no option.
+
+- The end of round screen now opens 2.2 seconds after the last cat lands (was 0.95 seconds), so the host's reaction to the last square can be read. The cannons, flash and win sound still fire at once; the star dings and the winner's voice follow the screen.
+
 ## 1.8.1 (2026-12-20)
 
 Sound fix for every game, no options.

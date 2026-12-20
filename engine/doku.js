@@ -898,7 +898,7 @@ function win() {
   setTimeout(function () {
     openOv('ovWin'); confetti('win'); bindWin(isLast); if (winWho) meow(winWho);
     for (var dk = 0; dk < st; dk++) setTimeout((function (q) { return function () { sfx.ding(q); }; })(dk), 560 + dk * 350);
-  }, 950);
+  }, 2200);  /* long enough to read the host's reaction to the last square */
   if (G.kind === 'level') {
     var nextIdx = G.id + 1;
     setTimeout(function () { var nl2 = levelCfg(nextIdx); try { getPuzzle('L' + nextIdx, nl2.size, { starter: nl2.starter, maxTier: nl2.maxTier }); } catch (e) { } }, 900);
