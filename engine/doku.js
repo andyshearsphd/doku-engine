@@ -35,7 +35,7 @@ var DEFAULTS = {
   },
   cameos: [],
   rare: { enabled: false, name: 'Surprise', art: '', color: '#cf9560', image: '', chance: 0.001, hash: 'rare', line: '' },
-  rules: { allowDiagonalTouch: false, lives: 3, hints: 1, hintCap: 3, autoMarks: false, unlockAll: false, doubleTapMs: 350 },
+  rules: { allowDiagonalTouch: false, lives: 3, hints: 1, hintCap: 3, autoMarks: false, unlockAll: false, doubleTapMs: 450 },
   about: { photo: '', caption: '', paragraphs: [] },
   text: {
     play: 'Play', continueGame: 'Continue', daily: 'Daily puzzle', levels: 'Levels', settings: 'Settings', help: 'How to play', helpShort: 'Help',
@@ -734,7 +734,7 @@ function onCell(i) {
   if (G.cells[i] === 4) { sfx.bad(); anim(i, 'shake'); return; }
   /* the X shows at once. A quick second tap on a square that was just marked swaps the X for a critter try.
      Tapping an older X removes it, and a second tap right after can never become a critter try. */
-  var now = Date.now(), last = G.pendingTap, win = C.rules.doubleTapMs || 350;
+  var now = Date.now(), last = G.pendingTap, win = C.rules.doubleTapMs || 450;
   if (G.cells[i] === 2) { sfx.tap(); return; }
   if (last.i === i && last.marked && now - last.t < win) {
     G.pendingTap = {};

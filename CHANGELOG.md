@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.5.2 (2026-12-19)
+
+- The double tap window is now 450 ms (was 350 ms), a little more room for a relaxed double tap. Games can still set `rules.doubleTapMs`.
+
 ## 1.5.1 (2026-12-19)
 
 - Fix: the double tap window is now 350 ms (was 220 ms). On a real phone a normal double tap is slower than 220 ms, so the second tap counted as "remove the X" and no critter was ever placed. Games can still set `rules.doubleTapMs`.
