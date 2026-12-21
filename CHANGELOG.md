@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.9.0 (2026-12-20)
+
+New option for the milestone and finale screens. Existing games look the same.
+
+- A finale or milestone `quote` can now be a list. Each time the screen opens, one item is picked at random. A plain string still works as before.
+
 ## 1.8.2 (2026-12-20)
 
 Timing change for every game, no option.

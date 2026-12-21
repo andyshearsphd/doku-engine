@@ -961,7 +961,9 @@ function openFinale(n) {
   $('#finaleTitle').innerHTML = h;
   var special = !!def.art && def !== C.finale && (def.name || def.art !== HOST_ART) && def.art !== HOST_ART;
   var who = special ? (def.name || '') : '';
-  $('#finaleSay').innerHTML = swrap(def.quote || '');
+  var quote = def.quote;
+  if (Array.isArray(quote)) quote = quote.length ? quote[Math.floor(Math.random() * quote.length)] : '';
+  $('#finaleSay').innerHTML = swrap(quote || '');
   $('#finaleWho').innerHTML = who ? '<span class="nm">' + esc(who) + '</span>' : '';
   $('#finaleSub').textContent = (def.sub || '').replace('{n}', finaleN);
   $('#finaleMore').innerHTML = swrap(def.more || '');
