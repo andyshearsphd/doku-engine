@@ -1142,7 +1142,8 @@ $('#btnHelpHome').onclick = openHelp;
 $('#btnSettingsHome').onclick = openSettings;
 $('#btnAboutHome').onclick = function () {
   var A = C.about || DEFAULTS.about;
-  $('#aboutPic').src = A.photo; $('#aboutPic').alt = A.caption || ''; $('#aboutCap').textContent = A.caption || '';
+  $('#about .polaroid').style.display = A.photo ? '' : 'none';
+  if (A.photo) $('#aboutPic').src = A.photo; $('#aboutPic').alt = A.caption || ''; $('#aboutCap').textContent = A.caption || '';
   $('#aboutText').innerHTML = (A.paragraphs || []).map(function (p) { return '<p>' + swrap(p) + '</p>'; }).join('');
   show('about'); sfx.tap();
 };

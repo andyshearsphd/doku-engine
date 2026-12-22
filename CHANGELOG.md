@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.1 (2026-12-22)
+
+Fix: an About page with no photo no longer shows an empty picture frame.
+
 ## 1.11.0 (2026-12-22)
 
 New options for casting, places and critter lines. A game without them plays as before.
