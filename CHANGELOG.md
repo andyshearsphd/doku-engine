@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.16.1 (2026-12-22)
+
+- With `casting.everyoneSpeaks`, the win screen shows only one guest still waiting (one of the rarest tier), so it does not need scrolling.
+
 ## 1.16.0 (2026-12-22)
 
 - New `casting.everyoneSpeaks` (off unless a game sets it): critters in the "always" tier with lines always say one when placed. A guest kept quiet by `casting.placeChance` leaves the hosts to speak, then takes a later miss or mark, or the win screen. A cast entry can also set `talkArt`, a second drawing used while it talks.

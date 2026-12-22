@@ -293,7 +293,8 @@ check('casting: everyoneSpeaks gives hosts a say and every quiet guest a turn', 
   await g.clicks([g.right[0], g.right[0]]); await wait(60); ok((await g.text('#hostSay')).indexOf('guest ') !== 0, 'a quiet guest spoke anyway');
   await g.clicks([g.wrong[1], g.wrong[1]]); await wait(60); ok((await g.text('#hostSay')).indexOf('guest ') === 0, 'the quiet guest did not take the miss');
   await g.place(0); await wait(1800);
-  eq(await g.page.evaluate(() => document.querySelectorAll('#winSheet .owed').length), g.n - 1, 'guests on the win screen');
+  eq(await g.page.evaluate(() => document.querySelectorAll('#winSheet .owed').length), 1, 'guests on the win screen');
+  eq(await g.page.evaluate(() => { const s = document.querySelector('#winSheet'); return s.scrollHeight - s.clientHeight; }), 0, 'pixels of scrolling on the win screen');
   eq(g.errs, [], 'script errors');
 });
 

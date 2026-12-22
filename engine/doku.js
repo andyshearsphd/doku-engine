@@ -1176,12 +1176,15 @@ function win() {
   if (hostOn) {
     var spk = rareSpeaker('win') || eggRoll() || castWin() || speak('win'); winWho = spk && (spk.voice || spk.name);
     if (spk) h += polaroid(spk.face(), spk.name) + '<div class="bubble up">' + swrap(spk.t) + '</div>';
-    /* everyoneSpeaks: whoever never got a turn says it here, under the buttons so Next stays in reach */
-    Object.keys(G.owed || {}).forEach(function (k) {
-      var c = C.cats[k]; if (!c || (spk && spk.voice === c.art && spk.name === c.name)) return;
-      var sp = critterSpeaker(c);
-      owedH += '<div class="owed"><div class="face">' + sp.face() + '</div><div class="say">' + whoTag(sp) + swrap(sp.t) + '</div></div>';
-    });
+    /* everyoneSpeaks: of the guests who never got a turn, one of the rarest says it here; the rest are let go,
+       so the popup never needs scrolling */
+    var left = Object.keys(G.owed || {}).map(function (k) { return C.cats[k]; }).filter(function (c) { return c && !(spk && spk.voice === c.art && spk.name === c.name); });
+    if (left.length) {
+      var top = Math.max.apply(null, left.map(function (c) { return TIERS.indexOf(c.tier); }));
+      var best = left.filter(function (c) { return TIERS.indexOf(c.tier) === top; });
+      var sp = critterSpeaker(best[Math.floor(Math.random() * best.length)]);
+      owedH = '<div class="owed"><div class="face">' + sp.face() + '</div><div class="say">' + whoTag(sp) + swrap(sp.t) + '</div></div>';
+    }
     G.owed = null;
   } else {
     h += '<div class="catpic">' + catHtml(cat) + '</div><p class="meta">' + esc(C.text.celebrate.replace('{name}', cat.name)) + (cat.line ? '<br>' + esc(cat.line) : '') + '</p>';
@@ -1191,6 +1194,7 @@ function win() {
   } else {
     h += '<button class="btn" id="winHome">OK</button>';
   }
+  $('#winSheet').classList.toggle('hasowed', !!owedH);
   $('#winSheet').innerHTML = h + owedH;
   sfx.win(); cannons(); screenFlash(); frameFx('pulse');
   var game = G;
