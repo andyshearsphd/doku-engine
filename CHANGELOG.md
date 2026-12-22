@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.15.0 (2026-12-22)
+
+- New `theme.bubbleOpacity` (default 1, so nothing changes unless a game sets it): the host's speech bubble during a puzzle can be see-through. Only the background fades, not the words.
+
 ## 1.14.0 (2026-12-22)
 
 For every game, no options. No puzzle changes, and saved games carry over.

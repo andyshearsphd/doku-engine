@@ -83,6 +83,9 @@ button { font-family: inherit; font-weight: 800; color: inherit; border: 0; back
   content: ""; position: absolute; left: -11px; bottom: 22px; width: 16px; height: 16px; background: #fffbe8;
   border-left: 2.5px solid #8a79b8; border-bottom: 2.5px solid #8a79b8; transform: rotate(45deg) skew(8deg, 8deg); border-bottom-left-radius: 6px;
 }
+/* theme.bubbleOpacity. The tail is cut to the half outside the bubble so the two never stack up into a darker patch. */
+.hostbar .bubble { background: color-mix(in srgb, #fffbe8 var(--bubble-a, 100%), transparent); }
+.hostbar .bubble::before { background: color-mix(in srgb, #fffbe8 var(--bubble-a, 100%), transparent); clip-path: polygon(0 0, 0 100%, 100% 100%); }
 .hero .bubble { flex: none; width: 100%; max-width: none; border-radius: 28px; font-size: 17px; margin-top: 12px; }
 .hero .bubble::before { left: calc(50% - 8px); bottom: auto; top: -10px; border: 0; border-left: 2.5px solid #8a79b8; border-top: 2.5px solid #8a79b8; transform: rotate(45deg); }
 .hostbar { width: 100%; max-width: 600px; display: flex; align-items: center; justify-content: center; gap: 0; padding: 0 2px; min-height: 120px; }
@@ -295,6 +298,7 @@ html.dark .btn.yellow { color: #2a1a10; }
 html.dark .vertag { color: var(--text); }
 html.dark .bubble, html.dark .abouttext { background: var(--surface); border-color: var(--edge); color: var(--text); box-shadow: 0 8px 18px rgba(0, 0, 0, .35); }
 html.dark .bubble::before { background: var(--surface); border-color: var(--edge) !important; }
+html.dark .hostbar .bubble, html.dark .hostbar .bubble::before { background: color-mix(in srgb, var(--surface) var(--bubble-a, 100%), transparent); }
 html.dark .herostage::before, html.dark .hostav::before, html.dark #finaleHost::before, html.dark .catpic::before {
   content: ""; position: absolute; left: 50%; top: 50%; width: 118%; aspect-ratio: 1; transform: translate(-50%, -50%); z-index: -1; pointer-events: none;
   background: radial-gradient(circle, rgba(255, 214, 170, .62) 0%, rgba(240, 160, 190, .40) 38%, rgba(170, 110, 200, .16) 58%, transparent 70%);

@@ -15,6 +15,7 @@ var DEFAULTS = {
   host: { enabled: false, name: 'Host', art: '', images: [], photoChance: 0.3, hostChance: 0.45, lines: {}, guests: [], duo: { enabled: false, partner: '', chance: 0.6, gap: 2600 } },
   theme: {
     background: '#fff1f8', ink: '#3b2f4a', accent: '#ff5fa2', accent2: '#ffd84d', card: '#ffffff',
+    bubbleOpacity: 1,   /* the host's speech bubble during a puzzle: 1 is solid, 0.8 is 20% see-through. Text stays solid. */
     gradient: ['#fff1f8', '#f1ecff', '#e3f8ff'],
     candy: ['#ff7eb6', '#ffa94d', '#ffc61a', '#3ddbc0', '#58c9ff', '#a07bff'],
     palette: ['#ff9ab5', '#ffc27a', '#ffe66d', '#8ee4a4', '#6ee7f0', '#5aa0ff', '#a672ee', '#ff9de6', '#f2b88a', '#7edcc1'],
@@ -172,6 +173,7 @@ function applyTheme(dark) {
   var t = C.theme, r = document.documentElement.style;
   r.setProperty('--bg', t.background); r.setProperty('--ink', t.ink); r.setProperty('--accent', t.accent);
   r.setProperty('--accent2', t.accent2); r.setProperty('--card', t.card);
+  r.setProperty('--bubble-a', Math.round(Math.max(0, Math.min(1, num(t.bubbleOpacity, 1))) * 100) + '%');
   if (t.gradient && t.gradient.length >= 2) {
     var g = t.gradient, grad = 'linear-gradient(160deg, ' + g[0] + ' 0%, ' + g[Math.floor(g.length / 2)] + ' 50%, ' + g[g.length - 1] + ' 100%)';
     document.documentElement.style.background = grad; document.body.style.background = grad;
