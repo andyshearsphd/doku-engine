@@ -1,0 +1,109 @@
+#!/usr/bin/env node
+// Look through a game's own files for typos the engine would hide (a wrong art name just draws a plain face).
+// Usage: node tools/check-game.js path/to/game-repo      tools/sync.sh runs it too.
+// ERROR means something will look or play wrong. NOTE is worth a look. Exit code 1 if there is an error.
+const fs = require('fs'), path = require('path'), vm = require('vm');
+const HERE = path.join(__dirname, '..');
+
+// the engine's own list of settings, read from doku.js so it can never fall behind
+function engineDefaults() {
+  const src = fs.readFileSync(path.join(HERE, 'engine/doku.js'), 'utf8'), a = src.indexOf('var DEFAULTS = {'), b = src.indexOf('\n};', a);
+  return vm.runInNewContext('var DEFAULT_LEVELS = [];' + src.slice(a, b + 3) + 'DEFAULTS');
+}
+// settings that are real but have no default. A key ending in * means "anything goes below here".
+const EXTRA = { theme: ['dark', 'mode', 'floaters', 'bubbleOpacity'], host: ['rueChance'], rare: ['winLines', 'loseLines'], casting: ['everyoneSpeaks'], '': ['milestones', 'levels'] };
+const OPEN = ['host.lines', 'casting.mix', 'audio.voices', 'theme.dark'];
+const CAT = ['name', 'art', 'color', 'image', 'sound', 'line', 'tier', 'places', 'lines', 'winLines', 'talkArt'];
+const CAMEO = ['name', 'art', 'image', 'chance', 'hash', 'line', 'places'];
+const GUEST = ['name', 'art', 'images', 'lines', 'weight'];
+const MILE = ['every', 'offset', 'hash', 'art', 'name', 'buttonLabel', 'title', 'sub', 'quote', 'more', 'playOn'];
+const LEVEL = ['size', 'starter', 'maxTier', 'title', 'message', 'image'];
+const MOMENTS = ['welcome', 'start', 'daily', 'back', 'place', 'mark', 'wrong', 'hint', 'undo', 'idle', 'win', 'lose'];
+const TIERS = ['always', 'fave', 'good', 'rare'], STYLES = ['meow', 'bark', 'squawk', 'chirp', 'squeak'];
+
+exports.checkGame = function (dir, tweak) {
+  const errors = [], notes = [], bad = (m) => errors.push(m), note = (m) => notes.push(m);
+  const read = (f) => fs.readFileSync(path.join(dir, f), 'utf8');
+  const page = read('index.html'), box = { window: {}, console };
+  // the game's own scripts, in the order the page loads them
+  const own = [...page.matchAll(/<script src="([^"?]+)(?:\?v=([^"]*))?"/g)].filter((m) => m[1].indexOf('engine/') !== 0);
+  vm.createContext(box);
+  for (const m of own) { try { vm.runInContext(read(m[1]), box, { filename: m[1] }); } catch (e) { bad(m[1] + ' does not run: ' + e.message); return { errors, notes }; } }
+  const C = box.window.CONFIG || {}, CR = box.window.CRITTERS || {}, D = engineDefaults(); if (tweak) tweak(C, CR);
+  const is = (x) => x && typeof x === 'object' && !Array.isArray(x), list = (x) => (Array.isArray(x) ? x : []);
+  const near = (k, all) => { const d = (a, b) => { const t = [...Array(a.length + 1).keys()].map((i) => [i]); for (let j = 0; j <= b.length; j++) t[0][j] = j; for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) t[i][j] = Math.min(t[i - 1][j] + 1, t[i][j - 1] + 1, t[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); return t[a.length][b.length]; }; const s = all.map((x) => [d(String(k).toLowerCase(), String(x).toLowerCase()), x]).sort((x, y) => x[0] - y[0])[0]; return s && s[0] <= 2 ? ' (did you mean "' + s[1] + '"?)' : ''; };
+  const keys = (o, known, where) => { if (is(o)) for (const k in o) if (known.indexOf(k) < 0) note(where + ' has a setting the engine does not know: ' + k + near(k, known)); };
+
+  // setting names
+  (function walk(o, d, where) {
+    if (!is(o) || !is(d) || OPEN.indexOf(where) >= 0) return;
+    keys(o, Object.keys(d).concat(EXTRA[where] || []), where || 'config.js');
+    for (const k in o) walk(o[k], d[k], where ? where + '.' + k : k);
+  })(C, D, '');
+  if (!C.title) bad('no title'); if (!C.seed) bad('no seed');
+  if (!C.build) bad('no build number, so phones cannot tell when there is an update');
+
+  // drawings and pictures
+  const arts = Object.keys(CR.art || {}), used = {};
+  const art = (id, who) => { if (!id) return; used[id] = 1; if (arts.indexOf(id) < 0) bad(who + ': no drawing called "' + id + '"' + near(id, arts)); };
+  const file = (f, who) => { if (f && !/^(https?:|data:)/.test(f) && !fs.existsSync(path.join(dir, f.split('?')[0]))) bad(who + ': no file ' + f); };
+  for (const id of arts) for (const anim of [false, true]) { try { const h = CR.art[id](anim); if (!/^<svg[\s\S]*<\/svg>\s*$/.test(h)) bad('drawing "' + id + '" is not a complete <svg>'); if (/undefined|NaN/.test(h)) bad('drawing "' + id + '" has a broken number in it'); } catch (e) { bad('drawing "' + id + '" stops with an error: ' + e.message); break; } }
+  const cats = list(C.cats); if (!cats.length) bad('no critters in cats');
+  const names = {};
+  cats.forEach((c, i) => {
+    const who = c.name || 'critter ' + (i + 1); if (!c.name) bad(who + ' has no name');
+    keys(c, CAT, who); art(c.art, who); art(c.talkArt, who); file(c.image, who); file(c.sound, who);
+    if (!c.art && !c.image && !c.color) note(who + ' has no drawing, picture or color');
+    if (c.tier && TIERS.indexOf(c.tier) < 0) bad(who + ': tier "' + c.tier + '" is not one of ' + TIERS.join(', '));
+    if (c.art && names[c.art]) note(who + ' uses the same drawing as ' + names[c.art]); names[c.art] = who;
+  });
+  list(CR.background).forEach((id) => art(id, 'background'));
+
+  // places and scenes
+  const places = list(C.places), ids = places.map((p) => p.id), scenes = Object.keys(CR.scenes || {});
+  const at = (x, who) => { if (x && x.places !== undefined) list(x.places).forEach((p) => { if (ids.indexOf(p) < 0) bad(who + ': no place called "' + p + '"' + near(p, ids)); }); };
+  places.forEach((p) => list(p.scenes).forEach((s) => { if (scenes.indexOf(s) < 0) bad('place ' + p.id + ': no scene called "' + s + '"' + near(s, scenes)); }));
+  scenes.forEach((s) => { try { if (!/<svg/.test(CR.scenes[s]())) bad('scene "' + s + '" is not an <svg>'); } catch (e) { bad('scene "' + s + '" stops with an error: ' + e.message); } });
+  cats.forEach((c) => at(c, c.name)); at(C.gag, 'gag');
+
+  // who talks
+  const H = C.host || {}, guests = list(H.guests), lines = (o, who) => { if (is(o)) for (const k in o) { if (MOMENTS.indexOf(k.replace(/Reply$/, '')) < 0) bad(who + ': "' + k + '" is not a moment, so those lines are never heard' + near(k, MOMENTS)); if (!Array.isArray(o[k])) bad(who + ': the ' + k + ' lines are not a list'); } };
+  if (H.enabled) { art(H.art, 'host'); if (!H.art) bad('the host is on but has no art'); }
+  lines(H.lines, 'host'); list(H.images).forEach((f) => file(f, 'host'));
+  guests.forEach((g) => { keys(g, GUEST, 'guest ' + g.name); art(g.art, 'guest ' + g.name); lines(g.lines, 'guest ' + g.name); list(g.images).forEach((f) => file(f, 'guest ' + g.name)); });
+  if (is(H.duo) && H.duo.enabled && !guests.some((g) => g.name === H.duo.partner)) bad('host.duo: no guest called "' + H.duo.partner + '"' + near(H.duo.partner, guests.map((g) => g.name)));
+  const G = C.gag || {}; if (G.enabled) { art(G.art, 'gag'); if (!list(G.lines).length) bad('the gag is on but has no lines'); } else if (G.art) art(G.art, 'gag');
+  list(C.cameos).forEach((c) => { const who = 'cameo ' + c.name; keys(c, CAMEO, who); art(c.art, who); file(c.image, who); at(c, who); if (!c.line && !cats.some((x) => x.art === c.art && list(x.lines).length)) bad(who + ' has nothing to say (no line, and no critter with that art has lines)'); });
+  const R = C.rare || {}; if (R.enabled) { if (!R.art && !R.image) bad('rare is on but has no art'); art(R.art, 'rare'); file(R.image, 'rare'); }
+  list(C.milestones).forEach((m) => { const who = 'milestone ' + (m.hash || m.every); keys(m, MILE, who); art(m.art, who); if (!(m.every > 0)) bad(who + ': every must be a number above 0'); if (m.offset >= m.every) bad(who + ': offset must be smaller than every, or it never happens'); });
+  if (C.finale) art(C.finale.art, 'finale');
+  const V = (C.audio && C.audio.voices) || {}; for (const k in V) { if (V[k].style && STYLES.indexOf(V[k].style) < 0) bad('voice ' + k + ': style "' + V[k].style + '" is not one of ' + STYLES.join(', ')); ['f', 'd', 'g'].forEach((x) => { if (!(V[k][x] > 0)) bad('voice ' + k + ': ' + x + ' must be a number above 0'); }); }
+
+  // boards
+  const levels = list(C.levels); let big = 10;
+  levels.forEach((l, i) => { const who = 'level ' + (i + 1); keys(l, LEVEL, who); if (!(l.size >= 4 && l.size <= 10)) bad(who + ': size must be 4 to 10'); if (l.maxTier !== undefined && !(l.maxTier >= 1 && l.maxTier <= 4)) bad(who + ': maxTier must be 1 to 4'); file(l.image, who); });
+  if (C.casting && C.casting.enabled) for (const n in C.casting.mix || {}) { const m = C.casting.mix[n], sure = cats.filter((c) => c.tier === 'always').length, sum = list(m).reduce((a, b) => a + b, 0) + sure; if (list(m).length !== 3) bad('casting.mix ' + n + ' needs three numbers'); else if (sum > +n) note('casting.mix ' + n + ': ' + sum + ' critters for ' + n + ' squares, so some never fit'); }
+  const T = C.theme || {}, color = (c, who) => { if (!/^#([0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(c)) bad(who + ': "' + c + '" is not a color like #ff9ab5'); };
+  [[T, 'theme'], [T.dark, 'theme.dark']].forEach(([t, who]) => { if (!is(t)) return; ['background', 'ink', 'accent', 'accent2', 'card'].forEach((k) => { if (t[k] !== undefined) color(t[k], who + '.' + k); }); ['gradient', 'candy', 'palette'].forEach((k) => list(t[k]).forEach((c) => color(c, who + '.' + k))); if (t.palette) { if (t.palette.length < big) bad(who + '.palette has ' + t.palette.length + ' colors, but boards have up to ' + big + ' regions'); if (new Set(t.palette.map((c) => c.toLowerCase())).size < t.palette.length) bad(who + '.palette has the same color twice'); } });
+  if (T.mode && ['light', 'dark'].indexOf(T.mode) < 0) bad('theme.mode must be "light" or "dark"'); if (T.mode === 'dark' && !T.dark) bad('theme.mode is dark but there is no theme.dark');
+  file(T.icon, 'theme.icon'); file(T.fontFile, 'theme.fontFile'); if (C.about) file(C.about.photo, 'about.photo');
+  [...page.matchAll(/(?:href|src)="(assets\/[^"]+)"/g)].forEach((m) => file(m[1], 'index.html'));
+
+  // test hashes must not collide
+  const seen = {}; list(C.cameos).map((c) => [c.hash || c.name, 'cameo ' + c.name]).concat(R.enabled ? [[R.hash, 'rare']] : [], C.finale ? [[C.finale.hash, 'finale']] : [], list(C.milestones).map((m) => [m.hash, 'milestone ' + m.every])).forEach(([h, who]) => { if (!h) return; h = String(h).toLowerCase(); if (seen[h]) bad('the test hash #' + h + ' is used by both ' + seen[h] + ' and ' + who); seen[h] = who; });
+
+  // stamps in index.html, and dashes
+  own.forEach((m) => { if (m[2] !== String(C.build)) bad('index.html loads ' + m[1] + ' as ' + (m[2] || 'no version') + ', but build is ' + C.build + '. Run tools/stamp.sh'); });
+  const ver = fs.existsSync(path.join(dir, 'engine/VERSION')) ? read('engine/VERSION').trim() : read('VERSION').trim();
+  [...page.matchAll(/(engine\/[\w.]+)\?v=([\d.]+)/g)].forEach((m) => { if (m[2] !== ver) bad('index.html loads ' + m[1] + ' as ' + m[2] + ', but the engine is ' + ver + '. Run tools/sync.sh'); });
+  own.map((m) => m[1]).concat('index.html', 'README.md').forEach((f) => { if (fs.existsSync(path.join(dir, f))) read(f).split('\n').forEach((l, i) => { if (/[\u2013\u2014]/.test(l)) bad(f + ' line ' + (i + 1) + ' has a long dash'); }); });
+  arts.filter((id) => !used[id]).forEach((id) => note('drawing "' + id + '" is not used'));
+  return { errors, notes };
+};
+
+if (require.main === module) {
+  const dir = path.resolve(process.argv[2] || HERE), r = exports.checkGame(dir);
+  r.errors.forEach((m) => console.log('ERROR  ' + m)); r.notes.forEach((m) => console.log('NOTE   ' + m));
+  console.log(path.basename(dir) + ': ' + (r.errors.length ? r.errors.length + ' to fix' : 'no mistakes found') + (r.notes.length ? ', ' + r.notes.length + ' to look at' : ''));
+  process.exit(r.errors.length ? 1 : 0);
+}

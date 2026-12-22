@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.17.0 (2026-12-22)
+
+Battery, sound and upkeep, for every game with no options. Nothing about the puzzles, rules or saves changes.
+
+- The game rests: after 20 seconds without a touch, the endless animations (host face, background, title, sparkles) each finish the loop they are in and stop. Any touch starts them again. The host still talks now and then. What is behind an open popup holds still too.
+- Milestone confetti is a full burst for 8 seconds, then a light drift of under 40 pieces, and stops when the game rests. It used to keep about 240 falling for as long as the screen was open.
+- Sound is set up only until it is running, instead of on every tap, and sleeps while the app is in the background. The next touch starts it again. Not heard on a real iPhone: use `#sounddebug` if anything is silent.
+- Placing a critter measures the page 4 times instead of about 10, and a move is saved once instead of up to three times.
+- New `tools/check-game.js` finds typos in a game's files: drawings, colors, places, tiers, pictures, voices, levels, setting names, stamps and long dashes. `tools/sync.sh` runs it, and now also keeps the template's stamps and `engine/version.js` current.
+- Fix: a solid speech bubble no longer has a line across its tail (new in 1.15.0). See-through bubbles are unchanged.
+- Removed: a timer that did nothing, unused functions (`nl`, `fmt`, `tick`, `updateHintct`) and unused styles (`.nope`, `.spark`, `.quote`, `.ver`, `.fpic`).
+- Eight new checks in `tests/run.js` (40 in all).
+
 ## 1.16.1 (2026-12-22)
 
 - With `casting.everyoneSpeaks`, the win screen shows only one guest still waiting (one of the rarest tier), so it does not need scrolling.

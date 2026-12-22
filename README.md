@@ -84,8 +84,8 @@ The table shows the engine version each game actually has in its `engine/VERSION
 
 | Game | Repo | Engine version |
 | --- | --- | --- |
-| Ruedoku | [andyshearsphd/Ruedoku](https://github.com/andyshearsphd/Ruedoku) | 1.14.0 |
-| Boobadoku | [andyshearsphd/Boobadoku](https://github.com/andyshearsphd/Boobadoku) | 1.16.1 |
+| Ruedoku | [andyshearsphd/Ruedoku](https://github.com/andyshearsphd/Ruedoku) | 1.17.0 |
+| Boobadoku | [andyshearsphd/Boobadoku](https://github.com/andyshearsphd/Boobadoku) | 1.17.0 |
 
 ## Layout
 
@@ -105,7 +105,7 @@ CLAUDE.md         read-first notes for working on the engine
 CHANGELOG.md      release notes
 ROADMAP.md        longer term upgrade ideas, not started
 VERSION           the current engine version
-tools/            new-game.sh, sync.sh, stamp.sh
+tools/            new-game.sh, sync.sh, stamp.sh, check-game.js (finds typos in a game's files)
 tests/run.js      the test command: plays a game and says pass or fail
 tests/puzzles.lock.json  fingerprints of the shipped games' puzzles
 tests/make-lock.js, puzzle-list.js  make and read that lock
@@ -130,6 +130,8 @@ node tests/screens.js ../my-game out/old      # before the change
 node tests/screens.js ../my-game out/new      # after
 node tests/screens.js --compare out/old out/new
 ```
+
+To look for typos only, without a browser: `node tools/check-game.js ../my-game`. It catches things the engine would hide, such as a wrong drawing name (which just shows a plain face). `tools/sync.sh` runs it every time.
 
 `tests/wrap.js` counts awkward line breaks in the speech text. Sound cannot be tested this way; listen on a phone.
 

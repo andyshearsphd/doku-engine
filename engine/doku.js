@@ -113,7 +113,6 @@ function rareSpeaker(kind) {
 /* ================= small helpers ================= */
 function $(s) { return document.querySelector(s); }
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
-function nl(s) { return esc(s).replace(/\n/g, '<br>'); }
 /* smart wrap: keep short words (I, a, to, of, in ...) with the word after them, never leave one word alone on the last
    line, and when a text has several sentences keep each sentence whole so lines break between sentences when they can */
 function glueLine(line) {
@@ -144,7 +143,6 @@ function swrap(s, f) {
   }).join('<br>');
 }
 window.DokuText = { glue: glue, sw: swrap };
-function fmt(sec) { sec = Math.max(0, Math.floor(sec)); return Math.floor(sec / 60) + ':' + ('0' + (sec % 60)).slice(-2); }
 function pad2(n) { return ('0' + n).slice(-2); }
 function dateKey(d) { d = d || new Date(); return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()); }
 function dayNumber(key) { var p = key.split('-').map(Number); return Math.floor(Date.UTC(p[0], p[1] - 1, p[2]) / 86400000); }
@@ -174,6 +172,7 @@ function applyTheme(dark) {
   r.setProperty('--bg', t.background); r.setProperty('--ink', t.ink); r.setProperty('--accent', t.accent);
   r.setProperty('--accent2', t.accent2); r.setProperty('--card', t.card);
   r.setProperty('--bubble-a', Math.round(Math.max(0, Math.min(1, num(t.bubbleOpacity, 1))) * 100) + '%');
+  document.documentElement.classList.toggle('seethru', num(t.bubbleOpacity, 1) < 1);   /* a solid bubble keeps its plain tail */
   if (t.gradient && t.gradient.length >= 2) {
     var g = t.gradient, grad = 'linear-gradient(160deg, ' + g[0] + ' 0%, ' + g[Math.floor(g.length / 2)] + ' 50%, ' + g[g.length - 1] + ' 100%)';
     document.documentElement.style.background = grad; document.body.style.background = grad;
@@ -244,7 +243,17 @@ if (!S) {
 }
 applyTheme(S.mode ? S.mode === 'dark' : LIGHT_THEME.mode === 'dark');
 var saveWarned = false;   /* the player is told once per round when saving does not work */
+/* asOne(f): everything f saves is written once, right after it, so a move is one write to storage and not three */
+var saveHeld = 0, saveDue = false;
+function asOne(f) {
+  return function () {
+    saveHeld++;
+    try { return f.apply(this, arguments); } finally { if (!--saveHeld && saveDue) persist(); }
+  };
+}
 function persist() {
+  if (saveHeld) { saveDue = true; return true; }
+  saveDue = false;
   var v = JSON.stringify(S);
   if (storePut(SKEY, v)) return true;
   dropPuzzles(true);
@@ -437,25 +446,30 @@ var ac = null, fileCache = {};
 /* iPhone: the default audio session is silenced by the ringer switch. "playback" lets the sounds play with the
    ringer off (iOS 17 and later). It also pauses other playback such as music, so with Sound off the page goes back to "ambient". */
 function audioSessionType() {
-  try { if (navigator.audioSession) navigator.audioSession.type = S.sound ? 'playback' : 'ambient'; } catch (e) { }
+  try { var as = navigator.audioSession, want = S.sound ? 'playback' : 'ambient'; if (as && as.type !== want) as.type = want; } catch (e) { }
 }
 var SND = { made: 0, resumes: 0, played: 0, err: '' };
 function actx() {
   audioSessionType();
   try {
-    if (ac && ac.state === 'closed') ac = null;
+    if (ac && ac.state === 'closed') { ac = null; audioReady = false; }
     if (!ac) { var A = window.AudioContext || window.webkitAudioContext; if (A) { ac = new A(); SND.made++; } }
     /* iOS also uses "interrupted" (after app switches and the like), so anything but "running" gets a resume */
     if (ac && ac.state !== 'running') { SND.resumes++; var rp = ac.resume(); if (rp && rp.catch) rp.catch(function (e) { SND.err = String(e); }); }
   } catch (e) { SND.err = String(e); }
   return ac;
 }
-/* iOS unlock: inside a real touch, start the context and play one silent buffer. Repeats until the context is running. */
+/* iOS unlock: inside a real touch, start the context and play one silent buffer. Repeats until a touch finds the context
+   running, and starts over if it stops (another app, a call, the background). */
+var audioReady = false;
 function unlockAudio() {
-  if (!S.sound) return;
+  if (!S.sound || (audioReady && ac && ac.state === 'running')) return;
   var a = actx(); if (!a) return;
+  audioReady = a.state === 'running';
   try { var b = a.createBuffer(1, 1, 22050), s = a.createBufferSource(); s.buffer = b; s.connect(a.destination); s.start(0); } catch (e) { SND.err = String(e); }
 }
+/* no sound work while the app is in the background. The next touch starts it again, the same way as the first one did. */
+function sleepAudio() { audioReady = false; try { if (ac && ac.state === 'running') { var p = ac.suspend(); if (p && p.catch) p.catch(function () { }); } } catch (e) { SND.err = String(e); } }
 ['touchstart', 'touchend', 'pointerdown', 'click', 'keydown'].forEach(function (ev) { document.addEventListener(ev, unlockAudio, true); });
 if (String(location.hash || '').toLowerCase() === '#sounddebug') {
   var dbg = document.createElement('div');
@@ -674,7 +688,23 @@ function showHero(sp, fromTap) {
   av.innerHTML = sp.isRue ? art(HOST_ART, true) : sp.face();
   bump(av, sp.isRue ? 'talk' : 'wobble');
 }
+/* ================= resting ================= */
+/* After 20 seconds without a touch the endless animations (host face, background, title, sparkles) each finish the loop
+   they are in and stop, so nobody freezes halfway through a blink and the phone can stop redrawing. Any touch starts them
+   again. While a popup covers the screen, what is behind it is paused in doku.css. */
+var REST_MS = 20000, lastTouch = Date.now(), resting = false, stilled = [];
+function endOfLoop(e) { e.target.style.animationPlayState = 'paused'; stilled.push(e.target); }
+function rest() { if (resting) return; resting = true; document.addEventListener('animationiteration', endOfLoop, true); }
+function wake() {
+  lastTouch = Date.now();
+  if (!resting) return;
+  resting = false; document.removeEventListener('animationiteration', endOfLoop, true);
+  stilled.forEach(function (el) { el.style.animationPlayState = ''; }); stilled = [];
+}
+['pointerdown', 'touchstart', 'keydown'].forEach(function (ev) { document.addEventListener(ev, wake, { capture: true, passive: true }); });
 setInterval(function () {
+  if (Date.now() - lastTouch > REST_MS) rest();
+  if (resting) stilled = stilled.filter(function (el) { return el.isConnected; });   /* faces that have since been replaced */
   if (current === 'home' && homeDay !== dateKey()) paintHome();
   if (hostOn && current === 'game' && G && !G.over && !document.querySelector('.overlay.active') && Date.now() - lastAct > 25000) say('idle');
 }, 3000);
@@ -812,8 +842,6 @@ function resumeTimer() {
   if (document.querySelector('.overlay.active')) return;
   if (!G.running) { G.t0 = Date.now(); G.running = true; }
 }
-function tick() { }
-setInterval(tick, 500);
 
 function showLoading(on) {
   $('#loadingText').innerHTML = (hostOn ? '<div class="hostav" style="width:110px;height:110px;margin:0 auto 12px">' + art(HOST_ART, true) + '</div>' : '') + esc(C.text.loading);
@@ -905,10 +933,10 @@ function newGame(kind, id, puz, title, restore) {
   $('#btnHint').innerHTML = C.icons.hint + ' Hint<span class="badge" id="hintBadge"></span>';
   updateHintBadge();
   $('#tip').textContent = tipText();
-  G.running = false; resumeTimer(); tick();
+  G.running = false; resumeTimer();
   $('#hostbar').classList.toggle('on', hostOn);
   lastAct = Date.now();
-  G.combo = 0; updateHintct();
+  G.combo = 0;
   fitScene();
   say(restore ? 'back' : (kind === 'daily' ? 'daily' : 'start'), undefined, undefined, !restore && kind === 'level' && id === 0);
   if (!restore && lv && lv.starter && puz.starter) starterSay(puz.starter.r * n + puz.starter.c);
@@ -969,32 +997,34 @@ function anim(i, cls) { var e = cellEl(i); e.classList.remove(cls); void e.offse
 var COMBO_WORDS = C.text.combo;
 function cellCenter(i) { var r = cellEl(i).getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }
 function fxBurst(i, combo) {
-  var c = cellCenter(i), set = ['✨', '⭐', '💖', '🪙', '🐾', '✨', '🪙', '⭐'], cnt = 12 + Math.min(12, combo * 2), k;
+  var c = cellCenter(i), set = ['✨', '⭐', '💖', '🪙', '🐾', '✨', '🪙', '⭐'], cnt = 12 + Math.min(12, combo * 2), k, all = document.createElement('div');
   for (k = 0; k < cnt; k++) {
     var a = Math.random() * Math.PI * 2, d = 45 + Math.random() * (70 + combo * 9), sp = document.createElement('span');
     sp.className = 'fx'; sp.textContent = set[k % set.length];
     sp.style.left = c.x + 'px'; sp.style.top = c.y + 'px'; sp.style.fontSize = (16 + Math.random() * 16) + 'px';
     sp.style.setProperty('--dx', Math.cos(a) * d + 'px'); sp.style.setProperty('--dy', Math.sin(a) * d + 'px');
-    document.body.appendChild(sp);
-    setTimeout((function (x) { return function () { x.remove(); }; })(sp), 950);
+    all.appendChild(sp);
   }
   var ring = document.createElement('span');
   ring.className = 'ring'; ring.style.left = c.x + 'px'; ring.style.top = c.y + 'px'; ring.style.setProperty('--c', candy(combo + 1));
-  document.body.appendChild(ring); setTimeout(function () { ring.remove(); }, 700);
+  all.appendChild(ring); document.body.appendChild(all);
+  setTimeout(function () { all.remove(); }, 950);
 }
+/* light up the squares a critter rules out. The page is measured once for the whole board, not once per square. */
+var glowNo = 0;
 function sweepFx(i) {
-  var n = G.puz.n, r = Math.floor(i / n), c = i % n, g = G.puz.reg[r][c], b = $('#board');
+  var n = G.puz.n, r = Math.floor(i / n), c = i % n, g = G.puz.reg[r][c], b = $('#board'), lit = [], no = ++glowNo;
   for (var j = 0; j < n * n; j++) {
-    if (j === i) continue;
-    var y = Math.floor(j / n), x = j % n, dist;
-    if (y === r || x === c) dist = Math.abs(y - r) + Math.abs(x - c);
-    else if (G.puz.reg[y][x] === g) dist = Math.abs(y - r) + Math.abs(x - c);
-    else continue;
+    var y = Math.floor(j / n), x = j % n;
+    if (j === i || !(y === r || x === c || G.puz.reg[y][x] === g)) continue;
     var el = b.children[j];
-    el.classList.remove('glow'); void el.offsetWidth;
-    el.style.setProperty('--d', Math.min(420, dist * 32) + 'ms'); el.classList.add('glow');
-    setTimeout((function (e) { return function () { e.classList.remove('glow'); }; })(el), 1100);
+    el.classList.remove('glow'); el.glowNo = no;
+    el.style.setProperty('--d', Math.min(420, (Math.abs(y - r) + Math.abs(x - c)) * 32) + 'ms');
+    lit.push(el);
   }
+  void b.offsetWidth;
+  lit.forEach(function (e) { e.classList.add('glow'); });
+  setTimeout(function () { lit.forEach(function (e) { if (e.glowNo === no) e.classList.remove('glow'); }); }, 1100);
 }
 function frameFx(cls) { var f = $('.frame'); f.classList.remove('pulse', 'shakeb'); void f.offsetWidth; f.classList.add(cls); }
 function comboPop(n) {
@@ -1019,7 +1049,6 @@ function cannons(inFinale) {
     setTimeout((function (x) { return function () { x.remove(); }; })(p), 3000);
   }
 }
-function updateHintct() { }
 /* the game marks the squares a cat rules out. Recomputed from the cats on the board, so removing a cat removes only its marks. */
 function recomputeAuto() {
   var n = G.puz.n, want = {}, i, changed = [];
@@ -1044,7 +1073,7 @@ function updateStatus() {
     lv.innerHTML = h;
   } else lv.innerHTML = '';
 }
-function updateHintBadge() { updateHintct();
+function updateHintBadge() {
    var b = $('#hintBadge'); if (b) { b.textContent = G.hints; b.style.display = G.hints > 0 ? '' : 'none'; } $('#btnHint').style.opacity = G.hints > 0 ? 1 : .5; }
 
 function applyWrong() {
@@ -1112,7 +1141,7 @@ function tryCat(i, free) {
       sfx.cat(catForRegion(G.puz.reg[Math.floor(i / G.puz.n)][i % G.puz.n]), combo);
       fxBurst(i, combo); sweepFx(i); frameFx('pulse'); comboPop(G.combo);
     } else { sfx.tap(); blip(660, 880, .08, 'triangle', .06); }
-    recomputeAuto(); updateHintct();
+    recomputeAuto();
     if (free) anim(i, 'flash');
     saveCur();
     if (first && !placeSay(i) && !free) say('place', 'ok', 0.4);
@@ -1121,7 +1150,7 @@ function tryCat(i, free) {
     checkWin();
   } else {
     G.cells[i] = 4; (G.wrong = G.wrong || []).push(i); paintCell(i); anim(i, 'shake'); sfx.bad(true); frameFx('shakeb');
-    G.mistakes++; G.combo = 0; updateHintct(); recomputeAuto();
+    G.mistakes++; G.combo = 0; recomputeAuto();
     if (!(C.rules.lives === 1 || (C.rules.lives > 0 && G.lives <= 1)) && gagSay()) { /* the gag has the bubble */ } else if (!owedSay('bad')) say('wrong', 'bad');
     if (C.rules.lives > 0) { G.lives--; updateStatus(); if (G.lives <= 0) { lose(); return; } }
     saveCur();
@@ -1234,9 +1263,10 @@ function lose() {
 function restartCurrent() {
   if (G.kind === 'level') startLevel(G.id); else startDaily(G.id);
 }
-function confetti(inFinale) {
+/* confetti(inFinale, count): falling icons. inFinale is true on a milestone screen, 'win' on the win popup. */
+function confetti(inFinale, count) {
   var set = C.icons.confetti && C.icons.confetti.length ? C.icons.confetti : ['✨'];
-  for (var i = 0; i < 30; i++) {
+  for (var i = 0; i < (count || 30); i++) {
     var s = document.createElement('span');
     s.className = 'confetti' + (inFinale ? ' fin' : ''); s.textContent = set[i % set.length];
     s.style.left = (Math.random() * 100) + 'vw';
@@ -1283,7 +1313,13 @@ function openFinale(n, won) {
   show('finale'); sfx.win(); cannons(true); screenFlash();
   for (var b = 0; b < 6; b++) setTimeout(function () { confetti(true); }, b * 250);
   clearInterval(finaleTimer);
-  finaleTimer = setInterval(function () { if (current !== 'finale') { clearInterval(finaleTimer); return; } confetti(true); }, 650);
+  /* a full burst for 8 seconds, then a light drift (each piece falls for about 5 seconds, so 4 at a time keeps it under
+     40), and nothing new once the game is resting */
+  var from = Date.now();
+  finaleTimer = setInterval(function () {
+    if (current !== 'finale') { clearInterval(finaleTimer); return; }
+    if (!resting) confetti(true, Date.now() - from < 8000 ? 30 : 4);
+  }, 650);
 }
 
 /* help and settings */
@@ -1395,8 +1431,9 @@ $('#finaleBack').onclick = function () { clearInterval(finaleTimer); startLevel(
 $('#finaleLevels').onclick = function () { show('levels'); };
 $('#board').addEventListener('click', function (e) {
   if (swipedFlag) { swipedFlag = false; return; }
-  var c = e.target.closest('.cell'); if (c) onCell(+c.dataset.i);
+  var c = e.target.closest('.cell'); if (c) tapCell(+c.dataset.i);
 });
+var tapCell = asOne(onCell);
 /* swipe across squares to mark or clear X's */
 var sw = null, swipedFlag = false;
 (function () {
@@ -1461,8 +1498,8 @@ var sw = null, swipedFlag = false;
   b.addEventListener('pointerup', end); b.addEventListener('pointercancel', end);
 })();
 
-$('#btnUndo').onclick = undo;
-$('#btnHint').onclick = useHint;
+$('#btnUndo').onclick = asOne(undo);
+$('#btnHint').onclick = asOne(useHint);
 var restartArmed = null;
 $('#btnRestart').onclick = function () {
   var b = $('#btnRestart');
@@ -1475,7 +1512,7 @@ $('#btnRestart').onclick = function () {
   if (G && !G.over) { setSlot(G.kind, null); restartCurrent(); }
 };
 document.addEventListener('visibilitychange', function () {
-  if (document.hidden) { saveCur(); pauseTimer(); } else { resumeTimer(); if (current === 'home') paintHome(); checkUpdate(); }
+  if (document.hidden) { saveCur(); pauseTimer(); sleepAudio(); } else { wake(); resumeTimer(); if (current === 'home') paintHome(); checkUpdate(); }
 });
 ['gesturestart', 'gesturechange'].forEach(function (ev) { document.addEventListener(ev, function (e) { e.preventDefault(); }); });
 document.addEventListener('contextmenu', function (e) { if (e.target.tagName !== 'TEXTAREA') e.preventDefault(); });

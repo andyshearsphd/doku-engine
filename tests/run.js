@@ -81,6 +81,25 @@ check('puzzles: one answer each, solvable by logic, not harder than asked', asyn
   return list.length + ' puzzles';
 });
 
+/* ---------- the game's own files (no browser) ---------- */
+const { checkGame } = require('../tools/check-game.js');
+check('files: no typos in the settings, drawings, colors or places', async () => { const r = checkGame(dir); eq(r.errors, [], 'mistakes'); return r.notes.length ? r.notes.length + ' notes, see tools/check-game.js' : ''; });
+check('files: the typo finder finds typos', async () => {
+  const tries = {
+    'a drawing name': (C) => { C.cats[0].art = 'no-such-drawing'; }, 'a color': (C) => { C.theme.palette = C.theme.palette.slice(); C.theme.palette[2] = '#12345'; }, 'a short palette': (C) => { C.theme.palette = C.theme.palette.slice(0, 8); },
+    'a tier': (C) => { C.cats[0].tier = 'favorite'; }, 'a place': (C) => { C.cats[0].places = ['nowhere']; }, 'a missing picture': (C) => { C.cats[0].image = 'assets/none.jpg'; }, 'a moment': (C) => { C.host = Object.assign({}, C.host, { lines: { wrnog: ['x'] } }); },
+    'a voice style': (C) => { C.audio = { voices: { a: { f: 1, d: 1, g: 1, style: 'moo' } } }; }, 'a level size': (C) => { C.levels = [{ size: 12 }]; }, 'a broken drawing': (C, R) => { R.art[Object.keys(R.art)[0]] = () => '<svg></g>'; }
+  };
+  for (const k in tries) ok(checkGame(dir, tries[k]).errors.length > 0, 'missed ' + k);
+  ok(checkGame(dir, (C) => { C.rules.lifes = 4; }).notes.some((n) => /lifes.*did you mean "lives"/.test(n)), 'missed a setting name');
+});
+
+check('files: no name is used twice at the top of doku.js', async () => {
+  const src = fs.readFileSync(path.join(dir, 'engine/doku.js'), 'utf8'), seen = {}, twice = [];
+  src.split('\n').forEach((l) => { const f = /^function (\w+)/.exec(l), v = /^var (.*)/.exec(l), names = f ? [f[1]] : v ? [...v[1].replace(/\/\*.*?\*\//g, '').matchAll(/(?:^|, )(\w+)(?= *(?:=[^=>]|,|;))/g)].map((m) => m[1]) : []; names.forEach((n) => { if (seen[n]) twice.push(n); seen[n] = 1; }); });
+  ok(Object.keys(seen).length > 150, 'only ' + Object.keys(seen).length + ' names found'); eq(twice, [], 'names used twice');
+});
+
 /* ---------- basics ---------- */
 check('basics: every screen opens with no script error', async () => {
   const g = await open();
@@ -296,6 +315,43 @@ check('casting: everyoneSpeaks gives hosts a say and every quiet guest a turn', 
   eq(await g.page.evaluate(() => document.querySelectorAll('#winSheet .owed').length), 1, 'guests on the win screen');
   eq(await g.page.evaluate(() => { const s = document.querySelector('#winSheet'); return s.scrollHeight - s.clientHeight; }), 0, 'pixels of scrolling on the win screen');
   eq(g.errs, [], 'script errors');
+});
+
+/* ---------- battery, sound and speed ---------- */
+// a clock the check can push forward
+const CLOCK = '(function(){var D=Date,off=0;window.__ahead=function(ms){off+=ms};window.Date=class extends D{constructor(...a){if(a.length)super(...a);else super(D.now()+off)}static now(){return D.now()+off}}})();';
+const moving = (g) => g.page.evaluate(() => document.getAnimations().filter((a) => a.playState === 'running' && a.effect.getTiming().iterations === Infinity).length);
+const hurry = (g) => g.page.evaluate(() => document.getAnimations().forEach((a) => { a.playbackRate = 25; }));
+check('rest: after 20 quiet seconds the endless animations stop, and a touch starts them', async () => {
+  for (const where of ['home', 'game']) {
+    const g = await open({ init: CLOCK }); if (where === 'game') { await g.openLevels(); await g.level(0); } await wait(3200); if (where === 'home') ok(await moving(g) > 5, 'nothing moving on the home screen to begin with');
+    await g.page.evaluate(() => window.__ahead(21000)); let n = 1; for (let k = 0; k < 16 && n; k++) { await wait(500); await hurry(g); await wait(100); n = await moving(g); } eq(n, 0, where + ': animations still going');
+    const eyes = await g.page.evaluate(() => [...document.querySelectorAll('.screen.active .r-eye')].every((e) => { const t = getComputedStyle(e).transform; return t === 'none' || new DOMMatrix(t).d > .95; })); ok(eyes, where + ': the face stopped in the middle of a blink');
+    await g.page.touchscreen.tap(200, 5); await wait(100); const all = await g.page.evaluate(() => document.getAnimations().filter((a) => a.effect.getTiming().iterations === Infinity).length); eq(await moving(g), all, where + ': animations going again after a touch'); eq(g.errs, [], 'script errors'); await g.ctx.close();
+  }
+});
+check('rest: what is behind a popup holds still, and moves again when it closes', async () => {
+  const g = await open(); const before = await moving(g); ok(before > 5, 'nothing moving on the home screen'); await g.tap('#btnSettingsHome'); await wait(100); eq(await moving(g), 0, 'still moving behind Settings'); await g.tap('#setOk'); await wait(100); ok(await moving(g) >= before - 2, 'did not start again');
+});
+check('milestones: the confetti burst eases off, then stops when nobody is there', async () => {
+  const n = (g) => g.page.evaluate(() => document.querySelectorAll('.confetti').length);
+  const g = await open({ init: CLOCK, save: saveOf({ done: rounds(((CFG.finale && CFG.finale.every) || 100) + 2) }) }); await g.openLevels(); await g.page.evaluate(() => document.querySelector('#btnFinale').click()); await wait(3000); const full = await n(g); ok(full > 100, 'only ' + full + ' pieces in the burst');
+  await g.page.evaluate(() => window.__ahead(8000)); await wait(6500); const light = await n(g); ok(light > 5 && light <= 40, light + ' pieces in the light drift (limit 40)');
+  await g.page.evaluate(() => window.__ahead(21000)); await wait(9000); eq(await n(g), 0, 'pieces after a rest');
+  return full + ' in the burst, ' + light + ' after';
+});
+const AUDIO = '(function(){window.__a={buf:0,mode:0,osc:0,all:[]};var P=BaseAudioContext.prototype,b=P.createBufferSource,o=P.createOscillator;P.createBufferSource=function(){__a.buf++;return b.call(this)};P.createOscillator=function(){__a.osc++;return o.call(this)};var A=window.AudioContext;window.AudioContext=class extends A{constructor(...x){super(...x);__a.all.push(this)}};var t="auto";Object.defineProperty(navigator,"audioSession",{value:{get type(){return t},set type(v){__a.mode++;t=v}}})})();';
+check('sound: set up once, asleep in the background, back with the next touch', async () => {
+  const g = await open({ init: AUDIO }), read = () => g.page.evaluate(() => { const r = [__a.buf, __a.mode, __a.osc > 0, __a.all.map((c) => c.state).join()]; __a.buf = __a.mode = __a.osc = 0; return r; });
+  await g.tap('#btnPlay'); await wait(200); await g.level(0); const b = await g.board(), [w, x] = g.wrong.filter((i) => b[i] === '.'), press = async (i) => { await g.page.tap(`#board > :nth-child(${i + 1})`, { force: true }); await wait(DBL + 60); };
+  await press(w); await read(); await press(w); eq(await read(), [0, 0, true, 'running'], 'one tap once sound is running (silent sounds, mode changes, real sound, state)');
+  await g.hide(true); await wait(200); eq((await read())[3], 'suspended', 'in the background'); await g.hide(false); await press(x); const back = await read(); eq([back[2], back[3]], [true, 'running'], 'the first tap after coming back');
+  await g.page.evaluate(() => { document.querySelector('#gameBack').click(); document.querySelector('#levelsBack').click(); document.querySelector('#btnSettingsHome').click(); document.querySelector('#tgSound').click(); }); eq(await g.page.evaluate(() => navigator.audioSession.type), 'ambient', 'mode with Sound off');
+});
+check('speed: a placed critter is one save and few page measurements', async () => {
+  const g = await open({ init: '(function(){window.__sets=0;var s=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){if(!/-bak$/.test(k))__sets++;return s.call(this,k,v)}})()', save: saveOf({ done: rounds(20) }) }); await g.openLevels(); await g.level(12); await wait(300);
+  const cdp = await g.ctx.newCDPSession(g.page); await cdp.send('Performance.enable'); const L = async () => (await cdp.send('Performance.getMetrics')).metrics.find((m) => m.name === 'LayoutCount').value;
+  await g.clicks([g.right[0]]); await wait(40); await g.page.evaluate(() => { __sets = 0; }); const a = await L(); await g.clicks([g.right[0]]); const n = (await L()) - a; eq([(await g.board())[g.right[0]], await g.page.evaluate(() => __sets)], ['C', 1], 'square and saves'); ok(n <= 9, n + ' page measurements (limit 9)'); return n + ' measurements';
 });
 
 (async () => {

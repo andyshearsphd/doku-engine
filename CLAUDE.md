@@ -14,14 +14,14 @@ Read `ARCHITECTURE.md` for the code map, `README.md` for usage, `ROADMAP.md` for
 ## Repos
 
 - `andyshearsphd/doku-engine`: this repo. Versioned by the `VERSION` file, `CHANGELOG.md` and commit messages (no git tags), like Kombat-engine.
-- `andyshearsphd/Ruedoku`: game 1, a cat puzzle gift for his partner. Live at https://andyshearsphd.github.io/Ruedoku/. Built on engine 1.14.0 (see its `engine/VERSION`), its own version in `config.js` `build` (v73 at last update). Starts in light mode. Never change its `seed` ("ruedoku-2026") or `title` ("Ruedoku").
-- `andyshearsphd/Boobadoku`: game 2, a puzzle game for Andy's other partner. Built on engine 1.14.0 (v27). Starts in dark mode. 27 board critters plus 12 cameo dogs, duo hosts Cunty and Tiddies, Gene as a frequent guest. Personal text stays in that repo, never here. Its `seed` ("boobadoku-2026") and `title` ("Boobadoku") must never change once it is gifted.
+- `andyshearsphd/Ruedoku`: game 1, a cat puzzle gift for his partner. Live at https://andyshearsphd.github.io/Ruedoku/. Built on engine 1.17.0 (see its `engine/VERSION`), its own version in `config.js` `build` (v74 at last update). Starts in light mode. Never change its `seed` ("ruedoku-2026") or `title` ("Ruedoku").
+- `andyshearsphd/Boobadoku`: game 2, a puzzle game for Andy's other partner. Built on engine 1.17.0 (v32). Starts in dark mode. 27 board critters plus 12 cameo dogs, duo hosts Cunty and Tiddies, Gene as a frequent guest. Personal text stays in that repo, never here. Its `seed` ("boobadoku-2026") and `title` ("Boobadoku") must never change once it is gifted.
 
 ## Workflow
 
 1. New game: `sh tools/new-game.sh ../NewGame`, then edit its `config.js` and `critters.js`.
 2. Engine change: edit `engine/`, test it in every game with `node tests/run.js ../Game` (all checks must pass) and compare screenshots (README, Testing). When you fix a bug, add a check for it. Then bump `VERSION` and `engine/version.js` together (patch for a fix, minor for something new, major if games must change their content files), add a `CHANGELOG.md` entry, update the "Games on this engine" table in the README, commit as `X.Y.Z: summary` and push `main`. No tags.
-3. Game update to a new engine (do it for every game after a gameplay change): `sh tools/sync.sh ../Game`, test, bump the game's `build`, update the README table, push the game.
+3. Game update to a new engine (do it for every game after a gameplay change): `sh tools/sync.sh ../Game` (it also looks for typos), test, bump the game's `build`, update the README table, push the game.
 4. After any push, tell Andy the version number (the game's own and the engine's).
 
 ## Environment notes

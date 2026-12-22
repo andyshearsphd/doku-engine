@@ -27,8 +27,8 @@ Exports: `hashString(s)`, `rng(seed)`, `generate(n, opts)`, `solveCount`, `logic
 | Section | What lives there |
 | --- | --- |
 | settings with built in defaults | `DEFAULT_LEVELS`, `DEFAULTS` (the full list of config keys with defaults), `merge()` (objects merge, arrays replace), `C` (merged config), `SKEY`, `art()`, `emph()`, `eggRoll()` (cameos) |
-| small helpers | `$`, `esc`, `nl`, `fmt`, `dateKey`, `dayNumber`, `candy(i)`, then the theme and background floater setup |
-| saved progress | `S` (saved state), `cleanSave()` repairs odd pieces, `persist()` saves (clears old puzzles if storage is full, else `toast()`), `backup()` writes the second copy |
+| small helpers | `$`, `esc`, `dateKey`, `dayNumber`, `candy(i)`, then the theme and background floater setup |
+| saved progress | `S` (saved state), `cleanSave()` repairs odd pieces, `persist()` saves (inside `asOne(f)` everything is written once, after `f`; clears old puzzles if storage is full, else `toast()`), `backup()` writes the second copy |
 | critter pictures | `svgCat(color)` plain fallback face, `catHtml(cat)`, `RARE`/`OLLIE` (the rare critter), `catForRegion(g)` |
 | sound | WebAudio synth: `audioSessionType` (iPhone audio session: "playback" while Sound is on so the ringer switch does not mute it, "ambient" when off), `actx`, `blip`, `bell`, `coin`, `buzz`, `VOICES`, `meow(who, sad)`, `sfx` (tap, mark, ding, hint, undo, bad, win, lose, cat) |
 | the host | `speak(kind)` picks who talks (host or a guest) and a line, `say()` (in game bubble), `heroSay()` (home screen), `avatarMix()`, `polaroid()` |
@@ -57,6 +57,8 @@ Host moments: welcome, start, daily, back, place, mark, wrong, hint, undo, idle,
 - **Puzzle seed signature:** `[seed, 'L'+idx, size, starter?1:0, maxTier, allowDiag?1:0, 'v1']` for levels, `'D'+date` for the daily. Changing any of these changes puzzles.
 - **Rare critter:** `G.ollie` is -1 (none), -2 (pending) or a region index. It is assigned only when at least 2 and fewer than n critters are on the board, so it is never the first or last found. (The field name `ollie` is kept for save compatibility.)
 - **Cameos:** `eggRoll()` is called after a round in `win()` and `lose()`; the chances add up in list order.
+- **Resting:** `rest()` runs after `REST_MS` (20 seconds) without a touch. It listens for `animationiteration` and pauses each endless animation at the end of its loop; `wake()` (any touch, or coming back to the app) starts them again. New endless animations need no extra code. Behind an open popup they are paused by one rule in `doku.css` (`.overlay.active`), so add new ones to that rule.
+- **Audio:** `unlockAudio()` works inside each touch until a touch finds the context running (`audioReady`), then does nothing. `sleepAudio()` suspends it when the app goes to the background.
 - **Milestones:** after beating level `n-1` where `finaleDef(n)` is set, the win button opens the milestone screen. Biggest matching `every` wins. The button on the Levels screen opens the last milestone reached, and Play on from there goes to `firstOpen()`. A milestone with `art` shows that critter (with a name tag) even if the host is off.
 - **Test hashes:** `FORCE` reads `location.hash` once. It forces a cameo, the rare critter, or opens a milestone screen (the `hash` values from config). `#sounddebug` shows an audio readout (not an event).
 - **Build stamps:** `<html data-build>` is the game's `config.build`, `<html data-engine>` is the engine version.
@@ -74,7 +76,7 @@ Host moments: welcome, start, daily, back, place, mark, wrong, hint, undo, idle,
 ## CSS and markup
 
 - Screens are `<section class="screen">`: `#home #levels #game #about #finale`. Overlays are `.overlay`: `#ovWin #ovLose #ovHelp #ovSettings #loading`. All in `engine/shell.js`.
-- Class names `rue-anim`, `r-head`, `r-eye`, `r-pupil`, `r-earL`, `r-star`, `.nm.rue`, `.who.rue` are historic names from Ruedoku. They apply to any host and any critter drawing. Do not rename them without a coordinated change in every game's `critters.js`.
+- Class names `rue-anim`, `r-head`, `r-eye`, `r-pupil`, `r-earL`, `r-star`, `.nm.rue` are historic names from Ruedoku. They apply to any host and any critter drawing. Do not rename them without a coordinated change in every game's `critters.js`.
 - Colors come from CSS variables set at runtime from `theme` (`--bg --ink --accent --accent2 --card --font`). Region colors come from `theme.palette`. `applyTheme(dark)` can run again at any time: it points `C.theme` at the light theme or at light merged with `theme.dark`, sets the `dark` class on `<html>` and redraws the background. Dark styling is the `html.dark` block in `doku.css`. Critter art keeps its own fixed colors.
 - Board scales to the screen; layouts are tuned for portrait phones (verified at 402x874, 393x852, 375x667).
 
