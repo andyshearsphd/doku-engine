@@ -29,7 +29,7 @@ var DEFAULTS = {
   ],
   photoShape: 'rounded',
   critterOrder: 'fixed', showVersion: false,
-  casting: { enabled: false, mix: {}, placeChance: 0.5, winChance: 0.6 },
+  casting: { enabled: false, mix: {}, placeChance: 1, winChance: 0.15 },
   places: [],
   gag: { enabled: false, name: '', art: '', places: [], chance: 0.35, lines: [] },
   audio: {
@@ -279,20 +279,32 @@ function nextLine(c) {
 function critterSpeaker(c) {
   return { name: c.name, t: nextLine(c), voice: c.art, isRue: false, face: function () { return catHtml(c); } };
 }
-/* now and then the critter just placed says one of its lines in the game */
+/* the critter just placed says one of its lines in the game (casting.placeChance, 1 = always) */
 function placeSay(i) {
   if (!hostOn) return false;
   var n = G.puz.n, c = catForRegion(G.puz.reg[Math.floor(i / n)][i % n]);
-  if (!c.lines || !c.lines.length || Math.random() > (C.casting.placeChance == null ? .5 : C.casting.placeChance)) return false;
+  if (!c.lines || !c.lines.length || Math.random() > (C.casting.placeChance == null ? 1 : C.casting.placeChance)) return false;
   clearTimeout(banterT); showSay(critterSpeaker(c), 'place', 'ok');
+  G.hold = Date.now() + 4000; /* small talk waits so the line can be read */
   return true;
 }
-/* the end of a round: someone from this board may take the bubble */
+/* a critter that was on the board from the start says hi once the host has had a word */
+function starterSay(i) {
+  var game = G;
+  setTimeout(function () { if (G === game && current === 'game' && !G.over && !G.hold) placeSay(i); }, 2600);
+}
+/* the end of a round: now and then someone from this board takes the bubble. winLines are only heard here. */
 function castWin() {
-  if (!C.casting.enabled || Math.random() > (C.casting.winChance == null ? .6 : C.casting.winChance)) return null;
-  var on = [];
-  for (var g = 0; g < G.puz.n; g++) { var c = catForRegion(g); if (c.lines && c.lines.length) on.push(c); }
-  return on.length ? critterSpeaker(on[Math.floor(Math.random() * on.length)]) : null;
+  if (!C.casting.enabled || Math.random() > (C.casting.winChance == null ? .15 : C.casting.winChance)) return null;
+  var on = [], winners = [];
+  for (var g = 0; g < G.puz.n; g++) {
+    var c = catForRegion(g);
+    if (c.winLines && c.winLines.length) winners.push(c); else if (c.lines && c.lines.length) on.push(c);
+  }
+  var pool = winners.length ? winners : on;
+  if (!pool.length) return null;
+  var w = pool[Math.floor(Math.random() * pool.length)], sp = winners.length ? null : critterSpeaker(w);
+  return sp || { name: w.name, t: w.winLines[Math.floor(Math.random() * w.winLines.length)], voice: w.art, isRue: false, face: function () { return catHtml(w); } };
 }
 /* gag (optional): a troublemaker pops up after a wrong guess, says a line and bolts */
 var gagT = 0;
@@ -541,6 +553,7 @@ function whoTag(sp) { return '<span class="who' + (sp.isRue ? ' rue' : '') + '">
 function say(kind, mood, chance, forceRue) {
   if (!hostOn) return;
   if (chance !== undefined && Math.random() > chance) return;
+  if ((kind === 'mark' || kind === 'undo' || kind === 'idle') && G && Date.now() < (G.hold || 0)) return;
   var sp = speak(kind, forceRue); if (!sp) return;
   showSay(sp, kind, mood);
   banterReply(sp, kind, function (r) { if (current === 'game') showSay(r, kind, ''); });
@@ -739,6 +752,7 @@ function newGame(kind, id, puz, title, restore) {
   G.combo = 0; updateHintct();
   fitScene();
   say(restore ? 'back' : (kind === 'daily' ? 'daily' : 'start'), undefined, undefined, !restore && kind === 'level' && id === 0);
+  if (!restore && lv && lv.starter && puz.starter) starterSay(puz.starter.r * n + puz.starter.c);
   saveCur();
 }
 function ollieSay() {
@@ -937,7 +951,7 @@ function tryCat(i, free) {
     recomputeAuto(); updateHintct();
     if (free) anim(i, 'flash');
     saveCur();
-    if (!free && first && !placeSay(i)) say('place', 'ok', 0.4);
+    if (first && !placeSay(i) && !free) say('place', 'ok', 0.4);
     if (ollieNow) ollieSay();
     checkWin();
   } else {

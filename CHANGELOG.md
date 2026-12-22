@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.12.0 (2026-12-22)
+
+Changes for every game. Critters without `lines` behave as before.
+
+- A critter with `lines` now says one every time it is placed, including by a hint (`casting.placeChance` defaults to 1). One that starts on the board says hi a moment after the host.
+- New `cats[].winLines`: heard only on the win screen. `casting.winChance` defaults to 0.15, so the hosts take most wins.
+- Small talk about marks, undo and waiting holds for 4 seconds after a critter line.
+
 ## 1.11.1 (2026-12-22)
 
 Fix: an About page with no photo no longer shows an empty picture frame.

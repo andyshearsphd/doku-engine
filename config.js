@@ -128,8 +128,9 @@ window.CONFIG = {
    */
   // Optional. A fresh cast per puzzle. Give each critter a tier ("always", "fave",
   // "good", "rare"); mix says how many fave, good and rare each board size gets.
-  // cats[].lines makes a placed critter talk (placeChance) or take the win screen (winChance).
-  casting: { enabled: false, mix: {}, placeChance: 0.5, winChance: 0.6 },
+  // cats[].lines makes a placed critter talk (placeChance, 1 = every time). winChance is how
+  // often one takes the win screen, using cats[].winLines (only ever heard there) if it has any.
+  casting: { enabled: false, mix: {}, placeChance: 1, winChance: 0.15 },
 
   // Optional. Puzzles take places in turn. cats[].places and cameos[].places list the ids.
   // scenes are ids in CRITTERS.scenes (SVG strings, viewBox 400x350).
