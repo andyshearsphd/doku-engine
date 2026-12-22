@@ -265,3 +265,42 @@ button { font-family: inherit; font-weight: 800; color: inherit; border: 0; back
 /* optional version stamp on the home screen (config showVersion) */
 .vertag{font-size:11px;letter-spacing:.04em;color:var(--ink);opacity:.55;text-align:center;margin:-2px 0 4px}
 .vertag:empty{display:none}
+
+/* ================= dark mode (only when the game sets theme.dark and the player has it on) =================
+   Deep plum instead of black, soft cream text, toned down surfaces, gentler flashes. Critters are drawn with dark
+   outlines, so the big faces sit in a warm pool of light. */
+html.dark {
+  --text: #f3e8f7; --dim: #b9a5cc; --surface: #352546; --raised: #4a3661; --edge: #7b61a0; --photo: #cdb8da;
+  --pink: #c9487f; --orange: #cc7a3c; --yellow: #e8b94a; --teal: #2b9a8c; --sky: #3f7fb8; --purple: #7d5cc4;
+}
+html.dark, html.dark body { color: var(--text); }
+html.dark #bg span { opacity: .2; }
+html.dark .btn.alt, html.dark .iconbtn { background: var(--raised); color: var(--text); }
+html.dark .btn.yellow { color: #2a1a10; }
+html.dark .vertag { color: var(--text); }
+html.dark .bubble, html.dark .abouttext { background: var(--surface); border-color: var(--edge); color: var(--text); box-shadow: 0 8px 18px rgba(0, 0, 0, .35); }
+html.dark .bubble::before { background: var(--surface); border-color: var(--edge) !important; }
+html.dark .herostage::before, html.dark .hostav::before, html.dark #finaleHost::before, html.dark .catpic::before {
+  content: ""; position: absolute; left: 50%; top: 50%; width: 118%; aspect-ratio: 1; transform: translate(-50%, -50%); z-index: -1; pointer-events: none;
+  background: radial-gradient(circle, rgba(255, 214, 170, .62) 0%, rgba(240, 160, 190, .40) 38%, rgba(170, 110, 200, .16) 58%, transparent 70%);
+}
+html.dark .herostage, html.dark .hostav, html.dark .catpic, html.dark #finaleHost { z-index: 1; }
+html.dark .catpic { position: relative; }
+html.dark .hostav::before { top: 44%; width: 104%; }
+html.dark .lv { background: var(--c); background: color-mix(in srgb, var(--c) 74%, #1b1226); }
+html.dark .lv.locked { background: #35284a; border-color: #20162d; box-shadow: 0 5px 0 #20162d; color: #8b78a6; }
+html.dark .lives .lost::after { color: #ff6f86; text-shadow: 0 2px 0 var(--ink); }
+html.dark .board { background: #2a1c38; }
+html.dark .cell .x { color: #fff6ea; opacity: .78; }
+html.dark .cell .x.auto { opacity: .4; }
+html.dark .cell .x.bad { color: #6b0a22; opacity: 1; }
+html.dark .pats .cell { --pc: rgba(18, 11, 26, .17); }
+html.dark .overlay { background: rgba(14, 8, 22, .68); }
+html.dark .sheet { background: var(--surface); border-color: var(--edge); box-shadow: 0 8px 0 var(--ink); }
+html.dark .toggle { background: var(--raised); color: var(--text); }
+html.dark .toggle.on { background: var(--teal); color: #fff; }
+html.dark .polaroid { background: #eadfee; color: #2c1b38; }
+html.dark #loading { background: var(--bg); color: var(--dim); }
+html.dark .cell.glow::before { background: rgba(255, 236, 214, .55); }
+html.dark .screenflash { background: #f0b8d0; animation-name: screenflashdim; }
+@keyframes screenflashdim { 0% { opacity: .3; } 100% { opacity: 0; } }

@@ -34,7 +34,15 @@ window.CONFIG = {
     palette: ["#ff9ab5", "#ffc27a", "#ffe66d", "#8ee4a4", "#6ee7f0", "#5aa0ff", "#a672ee", "#ff9de6", "#f2b88a", "#7edcc1"],
     font: 'ui-rounded, "SF Pro Rounded", -apple-system, system-ui, "Helvetica Neue", sans-serif',
     fontFile: "",
-    icon: "assets/icon.png"   // home screen icon, 180x180
+    icon: "assets/icon.png",  // home screen icon, 180x180
+    mode: "light",            // the look a new player starts with: "light" or "dark"
+    /* Dark mode: only what differs from the colors above. Delete this block for no dark mode (and no switch in Settings). */
+    dark: {
+      background: "#21162e", ink: "#130b1c", accent: "#ff86b3", accent2: "#e8b94a", card: "#352546",
+      gradient: ["#21162e", "#2b1b3b", "#182636"],
+      candy: ["#f0629a", "#f28a55", "#f2bd4e", "#3fc0a6", "#6f8df2", "#ab7cec"],
+      palette: ["#d4607c", "#d98645", "#dcbc55", "#4c9a68", "#46b3b3", "#4a74c4", "#8259c2", "#c26bb8", "#94654e", "#a3bd62"]
+    }
   },
 
   icons: {

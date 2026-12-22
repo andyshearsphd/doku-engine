@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.10.0 (2026-12-21)
+
+New option: dark mode. A game without `theme.dark` looks and works exactly as before.
+
+- `theme.dark`: the colors that differ in dark mode (any `theme` key, such as background, ink, accent, card, gradient, candy, palette), plus `floaters` for the background emoji. When it is set, Settings gets a "Dark mode" switch.
+- `theme.mode`: `"light"` (default) or `"dark"`, the look a new player starts with. The player's own choice is saved in `S.mode` and wins from then on. It survives Reset progress.
+- The dark look: soft text, darker popups and bubbles, cream X marks, a warm glow behind the big critter faces (they have dark outlines), and gentler flashes when a level is won.
+
 ## 1.9.0 (2026-12-20)
 
 New option for the milestone and finale screens. Existing games look the same.

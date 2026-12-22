@@ -41,7 +41,7 @@ Exports: `hashString(s)`, `rng(seed)`, `generate(n, opts)`, `solveCount`, `logic
 
 ## Config keys (all read in `doku.js`, defaults in `DEFAULTS`)
 
-`title, subtitle, seed, build, theme{background, ink, accent, accent2, card, gradient, candy, palette, font, fontFile, icon}, icons{life, hint, undo, mark, confetti, floaters}, cats[{name, art, color, image, sound, line}], photoShape, host{enabled, name, art, images, photoChance, hostChance, lines{moment: []}, guests[{name, art, images, lines, weight}], duo{enabled, partner, chance, gap}}, critterOrder, showVersion, audio{voices{lowername: {f,d,g,bend,style}}, sadVoices[]}, cameos[{name, art, image, chance, hash, line}], rare{enabled, name, art, color, image, chance, hash, line, winLines[], loseLines[]}, rules{allowDiagonalTouch, lives, hints, hintCap, autoMarks, unlockAll, doubleTapMs}, about{photo, caption, paragraphs[]}, text{...button words, winTitles, howTo, noTouch, tipDouble, combo[]}, levels[{size, starter, maxTier, title, message, image}], daily{enabled, size, messages[]}, finale{every, hash, buttonLabel, title, sub, quote (string or list, one picked at random), more, playOn, art, name}, milestones[{every, offset, hash, art, name, + any finale field}]`
+`title, subtitle, seed, build, theme{background, ink, accent, accent2, card, gradient, candy, palette, font, fontFile, icon, mode, dark{any theme key, floaters}}, icons{life, hint, undo, mark, confetti, floaters}, cats[{name, art, color, image, sound, line}], photoShape, host{enabled, name, art, images, photoChance, hostChance, lines{moment: []}, guests[{name, art, images, lines, weight}], duo{enabled, partner, chance, gap}}, critterOrder, showVersion, audio{voices{lowername: {f,d,g,bend,style}}, sadVoices[]}, cameos[{name, art, image, chance, hash, line}], rare{enabled, name, art, color, image, chance, hash, line, winLines[], loseLines[]}, rules{allowDiagonalTouch, lives, hints, hintCap, autoMarks, unlockAll, doubleTapMs}, about{photo, caption, paragraphs[]}, text{...button words, winTitles, howTo, noTouch, tipDouble, combo[]}, levels[{size, starter, maxTier, title, message, image}], daily{enabled, size, messages[]}, finale{every, hash, buttonLabel, title, sub, quote (string or list, one picked at random), more, playOn, art, name}, milestones[{every, offset, hash, art, name, + any finale field}]`
 
 Host moments: welcome, start, daily, back, place, mark, wrong, hint, undo, idle, win, lose. A line list named like `winReply` is used by the answering speaker of a duo host (`banterReply`, `sayFrom`). Guests are picked by `pickGuest` (optional `weight`). With `critterOrder: 'shuffle'`, `critterDeal` sets `G.crit`, the per puzzle order that `catForRegion` uses. Voices with a `style` other than meow go through `voiceStyled`.
 
@@ -63,14 +63,14 @@ Host moments: welcome, start, daily, back, place, mark, wrong, hint, undo, idle,
 ## Saved data (localStorage)
 
 - Key `SKEY = 'cat-puzzle-' + hashString(seed + '|' + title).toString(36)`. The prefix is fixed on purpose so existing saves keep working. Never change `seed` or `title` of a shipped game.
-- Value `S`: `{done: {idx: {t, stars}}, daily: {date: {t, stars}}, bank, sound, auto, patterns, cur}`. `cur` is the game in progress `{kind, idx|date, cells, lives, hints, hintsUsed, mistakes, elapsed, credit, ollie}`.
+- Value `S`: `{done: {idx: {t, stars}}, daily: {date: {t, stars}}, bank, sound, auto, patterns, mode, cur}`. `mode` is `light` or `dark` once the player has used the Dark mode switch, otherwise missing (then `theme.mode` decides). `cur` is the game in progress `{kind, idx|date, cells, lives, hints, hintsUsed, mistakes, elapsed, credit, ollie}`.
 - Puzzle cache keys `SKEY + '-p-' + hash` hold generated puzzles.
 
 ## CSS and markup
 
 - Screens are `<section class="screen">`: `#home #levels #game #about #finale`. Overlays are `.overlay`: `#ovWin #ovLose #ovHelp #ovSettings #loading`. All in `engine/shell.js`.
 - Class names `rue-anim`, `r-head`, `r-eye`, `r-pupil`, `r-earL`, `r-star`, `.nm.rue`, `.who.rue` are historic names from Ruedoku. They apply to any host and any critter drawing. Do not rename them without a coordinated change in every game's `critters.js`.
-- Colors come from CSS variables set at runtime from `theme` (`--bg --ink --accent --accent2 --card --font`). Region colors come from `theme.palette`.
+- Colors come from CSS variables set at runtime from `theme` (`--bg --ink --accent --accent2 --card --font`). Region colors come from `theme.palette`. `applyTheme(dark)` can run again at any time: it points `C.theme` at the light theme or at light merged with `theme.dark`, sets the `dark` class on `<html>` and redraws the background. Dark styling is the `html.dark` block in `doku.css`. Critter art keeps its own fixed colors.
 - Board scales to the screen; layouts are tuned for portrait phones (verified at 402x874, 393x852, 375x667).
 
 ## Rules for changing the engine

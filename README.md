@@ -4,7 +4,7 @@ A reusable engine for "one critter per row, column and colored region" logic puz
 
 It is plain HTML, CSS and JavaScript with no build step, made for phones (portrait, saved to the iPhone Home Screen) and hosted on GitHub Pages.
 
-**Current version: see `VERSION`** (1.8.2 when this was written; `CHANGELOG.md` lists every release). The first game built on it is [Ruedoku](https://github.com/andyshearsphd/Ruedoku).
+**Current version: see `VERSION`** (1.10.0 when this was written; `CHANGELOG.md` lists every release). The first game built on it is [Ruedoku](https://github.com/andyshearsphd/Ruedoku).
 
 Working on the engine itself? Read `CLAUDE.md` and `ARCHITECTURE.md` first. They hold the code map, the saved data format and the change rules.
 
@@ -47,7 +47,7 @@ The repo root is itself a working demo game, so you can also just open `index.ht
   - `rare`: a very rare critter that shows up on the board, with a reaction from the host
   - `finale` and `milestones`: a celebration screen every N levels, with bigger ones for bigger counts
   - `about`: an About page with a photo and paragraphs
-  - `host.duo`: two hosts who answer each other; guest `weight`; `critterOrder: "shuffle"`; voice `style` (bark, squawk, chirp, squeak); `showVersion` (version stamp on the home screen)
+  - `host.duo`: two hosts who answer each other; guest `weight`; `critterOrder: "shuffle"`; voice `style` (bark, squawk, chirp, squeak); `showVersion` (version stamp on the home screen); `theme.dark` and `theme.mode` (dark mode with a switch in Settings)
 
 Leave any of them empty or off and they do nothing. `config.js` in this repo documents every option with comments.
 
@@ -81,8 +81,8 @@ The table shows the engine version each game actually has in its `engine/VERSION
 
 | Game | Repo | Engine version |
 | --- | --- | --- |
-| Ruedoku | [andyshearsphd/Ruedoku](https://github.com/andyshearsphd/Ruedoku) | 1.9.0 |
-| Boobadoku | [andyshearsphd/Boobadoku](https://github.com/andyshearsphd/Boobadoku) | 1.8.2 |
+| Ruedoku | [andyshearsphd/Ruedoku](https://github.com/andyshearsphd/Ruedoku) | 1.10.0 |
+| Boobadoku | [andyshearsphd/Boobadoku](https://github.com/andyshearsphd/Boobadoku) | 1.10.0 |
 
 ## Layout
 

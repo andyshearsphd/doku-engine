@@ -142,32 +142,40 @@ function dateKey(d) { d = d || new Date(); return d.getFullYear() + '-' + pad2(d
 function dayNumber(key) { var p = key.split('-').map(Number); return Math.floor(Date.UTC(p[0], p[1] - 1, p[2]) / 86400000); }
 function candy(i) { var c = C.theme.candy; return c[i % c.length]; }
 
-/* theme */
-(function applyTheme() {
-  var t = C.theme, r = document.documentElement.style;
-  r.setProperty('--bg', t.background); r.setProperty('--ink', t.ink); r.setProperty('--accent', t.accent);
-  r.setProperty('--accent2', t.accent2); r.setProperty('--card', t.card);
-  var fam = t.font;
+/* theme. A game that sets theme.dark (any theme keys, plus floaters) gets a Dark mode switch in Settings.
+   theme.mode is the starting choice, 'light' or 'dark'; the player's own choice is saved in S.mode. */
+var LIGHT_THEME = C.theme, HAS_DARK = !!C.theme.dark, darkOn = false;
+(function themeOnce() {
+  var t = C.theme, fam = t.font;
   if (t.fontFile) {
     var st = document.createElement('style');
     st.textContent = '@font-face{font-family:"CatPuzzleCustom";src:url("' + t.fontFile + '");}';
     document.head.appendChild(st);
     fam = '"CatPuzzleCustom", ' + fam;
   }
-  r.setProperty('--font', fam);
+  document.documentElement.style.setProperty('--font', fam);
+  document.title = C.title;
+  var ttl = document.querySelector('meta[name=apple-mobile-web-app-title]'); if (ttl) ttl.setAttribute('content', C.title);
+  if (t.icon) { var lk = document.createElement('link'); lk.rel = 'apple-touch-icon'; lk.href = t.icon; document.head.appendChild(lk); }
+})();
+function applyTheme(dark) {
+  darkOn = HAS_DARK && !!dark;
+  C.theme = darkOn ? merge(LIGHT_THEME, LIGHT_THEME.dark) : LIGHT_THEME;
+  document.documentElement.classList.toggle('dark', darkOn);
+  var t = C.theme, r = document.documentElement.style;
+  r.setProperty('--bg', t.background); r.setProperty('--ink', t.ink); r.setProperty('--accent', t.accent);
+  r.setProperty('--accent2', t.accent2); r.setProperty('--card', t.card);
   if (t.gradient && t.gradient.length >= 2) {
     var g = t.gradient, grad = 'linear-gradient(160deg, ' + g[0] + ' 0%, ' + g[Math.floor(g.length / 2)] + ' 50%, ' + g[g.length - 1] + ' 100%)';
     document.documentElement.style.background = grad; document.body.style.background = grad;
   }
-  document.title = C.title;
   var meta = document.querySelector('meta[name=theme-color]'); if (meta) meta.setAttribute('content', t.gradient ? t.gradient[0] : t.background);
-  var ttl = document.querySelector('meta[name=apple-mobile-web-app-title]'); if (ttl) ttl.setAttribute('content', C.title);
-  if (t.icon) { var lk = document.createElement('link'); lk.rel = 'apple-touch-icon'; lk.href = t.icon; document.head.appendChild(lk); }
-})();
+  makeBg();
+}
 
 /* floating background decorations */
-(function makeBg() {
-  var set = C.icons.floaters && C.icons.floaters.length ? C.icons.floaters : ['✨'], h = '';
+function makeBg() {
+  var fl = (darkOn && C.theme.floaters) || C.icons.floaters, set = fl && fl.length ? fl : ['✨'], h = '';
   var ids = (CR.background && CR.background.length) ? CR.background : Object.keys(CR.art || {});
   var faces = ids.length ? ids.map(function (id) { return function (a) { return art(id, a); }; }) : [function () { return svgCat('#ffb36b'); }];
   for (var i = 0; i < 32; i++) {
@@ -180,11 +188,12 @@ function candy(i) { var c = C.theme.candy; return c[i % c.length]; }
     }
   }
   $('#bg').innerHTML = h;
-})();
+}
 
 /* ================= saved progress ================= */
 var S = { done: {}, daily: {}, bank: 0, sound: true, auto: false, patterns: false, cur: null };
 try { var raw = localStorage.getItem(SKEY); if (raw) S = Object.assign(S, JSON.parse(raw)); } catch (e) { }
+applyTheme(S.mode ? S.mode === 'dark' : LIGHT_THEME.mode === 'dark');
 function persist() { try { localStorage.setItem(SKEY, JSON.stringify(S)); } catch (e) { } }
 
 /* ================= cat pictures ================= */
@@ -384,7 +393,7 @@ function avatarMix() {
   return art(HOST_ART, true);
 }
 function polaroid(face, caption) {
-  return '<div class="polaroid"><div style="width:100%;aspect-ratio:1;background:#fff1f8;border:2px solid var(--ink)">' + face + '</div><div class="cap">' + esc(caption || '') + '</div><i class="sp s1">✨</i><i class="sp s2">⭐</i></div>';
+  return '<div class="polaroid"><div style="width:100%;aspect-ratio:1;background:var(--photo, #fff1f8);border:2px solid var(--ink)">' + face + '</div><div class="cap">' + esc(caption || '') + '</div><i class="sp s1">✨</i><i class="sp s2">⭐</i></div>';
 }
 function bump(el, cls) { el.classList.remove('talk', 'wobble'); void el.offsetWidth; el.classList.add(cls); }
 function guestFace(g) { if (g.art && hasArt(g.art)) return art(g.art, true); return (g.images && g.images.length) ? '<img src="' + esc(g.images[0]) + '" alt="" draggable="false">' : ''; }
@@ -496,10 +505,13 @@ function show(id) {
 function openOv(id) { $('#' + id).classList.add('active'); pauseTimer(); }
 function closeOv(id) { $('#' + id).classList.remove('active'); resumeTimer(); }
 
-function renderHome() {
+function paintTitle() {
   var title = C.title, h = '';
   for (var i = 0; i < title.length; i++) h += '<span style="--i:' + i + ';--c:' + candy(i) + '">' + (title[i] === ' ' ? '&nbsp;' : esc(title[i])) + '</span>';
   $('#homeTitle').innerHTML = h;
+}
+function renderHome() {
+  paintTitle();
   $('#homeSub').textContent = C.subtitle;
   document.documentElement.style.setProperty('--ts', String(Math.min(1, 7 / Math.max(1, String(C.title).replace(/\s/g, '').length))));
   $('#verTag').textContent = C.showVersion ? (C.title + ' ' + BUILD + ' | engine ' + ENGINE_VERSION) : '';
@@ -998,11 +1010,18 @@ function renderSettings() {
     '<div class="row">Sound<button class="toggle ' + (S.sound ? 'on' : '') + '" id="tgSound">' + (S.sound ? 'On' : 'Off') + '</button></div>' +
     '<div class="row">Auto mark<button class="toggle ' + (S.auto ? 'on' : '') + '" id="tgAssist">' + (S.auto ? 'On' : 'Off') + '</button></div>' +
     '<div class="row">Patterns<button class="toggle ' + (S.patterns ? 'on' : '') + '" id="tgPat">' + (S.patterns ? 'On' : 'Off') + '</button></div>' +
+    (HAS_DARK ? '<div class="row">Dark mode<button class="toggle ' + (darkOn ? 'on' : '') + '" id="tgDark">' + (darkOn ? 'On' : 'Off') + '</button></div>' : '') +
     '<div class="row">Reset progress<button class="toggle" id="tgReset" style="' + (resetArmed ? 'background:#ff6b6b;color:#fff' : '') + '">' + (resetArmed ? 'Tap to confirm' : 'Reset') + '</button></div>' +
     '<button class="btn" id="setOk" style="margin-top:14px">OK</button>';
   $('#tgSound').onclick = function () { S.sound = !S.sound; persist(); audioSessionType(); renderSettings(); };
   $('#tgAssist').onclick = function () { S.auto = !S.auto; persist(); renderSettings(); if (G && !G.over) recomputeAuto(); };
   $('#tgPat').onclick = function () { S.patterns = !S.patterns; persist(); applyPatterns(); renderSettings(); };
+  if (HAS_DARK) $('#tgDark').onclick = function () {
+    S.mode = darkOn ? 'light' : 'dark'; persist(); applyTheme(S.mode === 'dark');
+    if (current === 'home') paintTitle();
+    if (current === 'game' && G) buildBoard();
+    renderSettings();
+  };
   $('#tgReset').onclick = function () {
     if (!resetArmed) { resetArmed = true; renderSettings(); return; }
     S.done = {}; S.daily = {}; S.cur = null; persist(); G = null;
