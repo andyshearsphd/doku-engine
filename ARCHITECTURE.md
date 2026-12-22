@@ -66,9 +66,9 @@ Host moments: welcome, start, daily, back, place, mark, wrong, hint, undo, idle,
 ## Saved data (localStorage)
 
 - Key `SKEY = 'cat-puzzle-' + hashString(seed + '|' + title).toString(36)`. The prefix is fixed on purpose so existing saves keep working. Never change `seed` or `title` of a shipped game.
-- Value `S`: `{done: {idx: {t, stars}}, daily: {date: {t, stars}}, bank, sound, auto, patterns, mode, cur}`. `mode` is `light` or `dark` once the player has used the Dark mode switch, otherwise missing (then `theme.mode` decides). `cur` is the game in progress `{kind, idx|date, cells, lives, hints, hintsUsed, mistakes, elapsed, credit, ollie}`.
+- Value `S`: `{done: {idx: {t, stars}}, daily: {date: {t, stars}}, bank, sound, auto, patterns, mode, said, cur, curDay}`. `mode` is `light` or `dark` once the player has used the Dark mode switch, otherwise missing (then `theme.mode` decides). `cur` is the level in progress and `curDay` the daily in progress, each `{pz, kind, idx|date, cells, lives, hints, hintsUsed, mistakes, elapsed, credit, ollie}`. Up to 1.13.2 `cur` held either one; `cleanSave()` moves an old daily over. Use `setSlot(kind, value)` to write them.
 - `SKEY + '-bak'` is a second copy, written when the game opens and after every round. It is used when the main save is missing or damaged. `SKEY + '-bad'` holds a damaged save that was set aside.
-- `cur.pz` is the id of the puzzle the board belongs to (`puzId`). `fits()` drops a board that does not match.
+- `pz` is the id of the puzzle the board belongs to (`puzId`). `fits()` drops a board that does not match.
 - Versions before 1.13.2 also stored puzzles under `SKEY + '-p-' + hash`. They are deleted when the game opens.
 
 ## CSS and markup

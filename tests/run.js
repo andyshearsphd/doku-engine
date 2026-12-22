@@ -138,6 +138,32 @@ check('save: a game in progress survives opening the app and leaving again', asy
   await g.hide(true); await g.hide(false); ok((await g.save()).cur, 'erased by switching apps');
   await g.tap('#btnContinue'); await wait(500); eq((await g.view()).screen, 'game', 'Continue'); eq(await g.board(), b, 'the board');
 });
+check('save: a daily and a level can both be in progress', async () => {
+  const g = await open({ save: saveOf({ done: rounds(8) }) }), press = (sel) => g.page.evaluate((s) => document.querySelector(s).click(), sel), marks = async () => (await g.board()).replace(/[^x]/g, '').length;
+  const spots = async (k) => { const b = await g.board(); await g.clicks([...b].map((c, i) => (c === '.' ? i : -1)).filter((i) => i >= 0).slice(0, k)); await wait(40); };
+  await press('#btnDaily'); await wait(500); await spots(3); const day = await g.board(); await press('#gameBack'); await wait(60); ok((await g.view()).cont, 'no Continue for a daily in progress');
+  await press('#btnPlay'); await wait(60); await g.level(5); eq(await marks(), 0, 'marks on the new level'); await spots(2); const lev = await g.board(); await press('#gameBack'); await press('#levelsBack'); await wait(60);
+  await press('#btnDaily'); await wait(500); eq(await g.board(), day, 'the daily after playing a level'); await press('#gameBack'); await wait(60);
+  await press('#btnContinue'); await wait(500); eq([await g.text('#gameTitle') !== '', await g.board()], [true, lev], 'the level after playing the daily');
+  await g.page.reload(); await wait(250); await press('#btnContinue'); await wait(500); eq(await g.board(), lev, 'Continue after reopening the app'); await press('#gameBack'); await press('#levelsBack'); await wait(60);
+  // finishing or restarting one leaves the other alone
+  await press('#btnPlay'); await wait(60); await g.level(5); await g.place(); await wait(100); let s = await g.save(); eq([s.cur, !!s.curDay], [null, true], 'saves after winning the level');
+  await press('#gameBack'); await press('#levelsBack'); await wait(60); await press('#btnContinue'); await wait(500); eq(await g.board(), day, 'Continue opens the daily when no level is in progress');
+  await press('#gameBack'); await wait(60); await press('#btnPlay'); await wait(60); await g.level(6); await spots(1); await press('#gameBack'); await press('#levelsBack'); await wait(60); await press('#btnDaily'); await wait(500); await press('#btnRestart'); await press('#btnRestart'); await wait(500);
+  s = await g.save(); eq([await marks(), !!s.cur, s.cur && s.cur.idx], [0, true, 6], 'after restarting the daily'); eq(g.errs, [], 'script errors');
+});
+check('hints: saved up hints cannot be spent in two rounds', async () => {
+  const cap = (CFG.rules && CFG.rules.hintCap) || 3, base = CFG.rules && CFG.rules.hints != null ? CFG.rules.hints : 1, bank = cap - base; if (bank < 1) return 'no hints to save up in this game';
+  const g = await open({ save: saveOf({ done: rounds(8), bank }) }), press = (sel) => g.page.evaluate((s) => document.querySelector(s).click(), sel), left = () => g.text('#hintBadge');
+  await press('#btnPlay'); await wait(60); await g.level(6); eq(await left(), String(cap), 'hints on the level'); await press('#gameBack'); await press('#levelsBack'); await wait(60);
+  await press('#btnDaily'); await wait(500); for (let k = 0; k < bank; k++) { await press('#btnHint'); await wait(60); } eq([await left(), (await g.save()).bank], [String(base), 0], 'hints on the daily after spending the bank'); await press('#gameBack'); await wait(60);
+  await press('#btnContinue'); await wait(500); eq(await left(), String(base), 'hints on the level afterwards'); await g.place(); await wait(100); eq((await g.save()).bank, 1, 'bank after a 3 star win');
+});
+check('save: a daily saved by an older version still opens, but not on another day', async () => {
+  const g = await open(); await g.page.evaluate(() => document.querySelector('#btnDaily').click()); await wait(500); await g.clicks([0, 8, 16]); await wait(40); const b = await g.board(), cur = (await g.save()).curDay; ok(cur, 'the daily was not saved'); await g.ctx.close();
+  const h = await open({ save: saveOf({ cur }) }); ok((await h.view()).cont, 'no Continue'); await h.page.evaluate(() => document.querySelector('#btnDaily').click()); await wait(500); eq(plain(await h.board()), plain(b), 'the board'); await h.ctx.close();
+  const k = await open({ save: saveOf({ curDay: Object.assign({}, cur, { date: '2026-01-02' }) }) }); ok(!(await k.view()).cont, 'Continue offers an old daily'); await k.page.evaluate(() => document.querySelector('#btnDaily').click()); await wait(500); eq((await k.board()).indexOf('x'), -1, 'marks from an old daily');
+});
 check('save: a board saved by an older version still opens', async () => {
   const g = await open(); await g.openLevels(); await g.level(0); await g.place(2); const b = await g.board(), cur = (await g.save()).cur; delete cur.pz; await g.ctx.close();
   const h = await open({ save: saveOf({ cur }) }); await h.tap('#btnContinue'); await wait(500); eq(plain(await h.board()), plain(b), 'the board');
@@ -172,7 +198,7 @@ check('save: puzzles stored by older versions are cleared out', async () => {
 check('save: Reset progress clears levels, dailies, banked hints and the backup', async () => {
   const g = await open({ save: saveOf({ done: rounds(8), daily: { '2026-12-21': { t: 5, stars: 3 } }, bank: 2, said: { a: 4 }, sound: false }) });
   await g.tap('#btnSettingsHome'); await g.tap('#tgReset'); await g.tap('#tgReset'); await wait(80); const s = await g.save();
-  eq([s.done, s.daily, s.bank, s.said, s.cur, s.sound], [{}, {}, 0, undefined, null, false], 'the save');
+  eq([s.done, s.daily, s.bank, s.said, s.cur, s.curDay, s.sound], [{}, {}, 0, undefined, null, null, false], 'the save');
   await g.page.evaluate((k) => localStorage.removeItem(k), SKEY); await g.page.reload(); await wait(200); await g.openLevels();
   eq(await g.page.evaluate(() => document.querySelectorAll('.lv:not(.locked)').length), 1, 'open levels when only the backup is left');
 });
@@ -239,6 +265,12 @@ check('undo: tap, undo, tap is a mark, not a guess', async () => {
 check('home: a new day shows when the app comes back', async () => {
   const g = await open({ save: saveOf({ daily: { '2026-12-24': { t: 9, stars: 3 } } }), init: '(function(){var D=Date,t=new D("2026-12-24T23:58:00").getTime();window.__at=function(s){t=new D(s).getTime()};window.Date=class extends D{constructor(...a){if(a.length)super(...a);else super(t)}static now(){return t}}})()' });
   ok(/✓/.test(await g.text('#btnDaily')), 'no check mark on the day it was solved'); await g.page.evaluate(() => window.__at('2026-12-25T09:00:00')); await g.hide(true); await g.hide(false); ok(!/✓/.test(await g.text('#btnDaily')), 'still shows yesterday as done');
+});
+check('levels: the list opens at the current level, and stays at a level just left', async () => {
+  const seen = (g, i) => g.page.evaluate((i) => { const r = document.querySelectorAll('.lv')[i].getBoundingClientRect(), b = document.querySelector('#levelGrid').getBoundingClientRect(); return r.top >= b.top - 1 && r.bottom <= b.bottom + 1; }, i);
+  const g = await open({ save: saveOf({ done: rounds(249) }) }); await g.openLevels(); ok(await seen(g, 249), 'level 250 is not in view'); eq(await g.page.evaluate(() => [...document.querySelectorAll('.lv')].findIndex((b) => b.classList.contains('current'))), 249, 'the bouncing level');
+  await g.level(3); await g.tap('#gameBack'); await wait(60); ok(await seen(g, 3), 'level 4 is not in view after leaving it'); await g.tap('#levelsBack'); await wait(60); await g.openLevels(); ok(await seen(g, 249), 'level 250 is not in view the second time'); await g.ctx.close();
+  const h = await open(); await h.openLevels(); ok(await seen(h, 0), 'level 1 is not in view for a new player');
 });
 check('milestones: Play on goes to the first level not beaten and keeps its board', async () => {
   const every = (CFG.finale && CFG.finale.every) || 100, at = every * 2 + 5;

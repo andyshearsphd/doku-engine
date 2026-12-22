@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.14.0 (2026-12-22)
+
+For every game, no options. No puzzle changes, and saved games carry over.
+
+- The daily puzzle and a level are now saved separately, so opening a level no longer erases a daily in progress, or the other way around. The Daily button picks the daily back up instead of starting it over. Continue opens the level in progress, or today's daily if there is none.
+- Saved up hints are shared by both rounds and can only be spent once.
+- The Levels screen opens at the current level. After leaving a level it stays at that one.
+- Four new checks in `tests/run.js` (31 in all).
+
 ## 1.13.2 (2026-12-22)
 
 Fixes for every game, on top of 1.13.1. No puzzle changes.

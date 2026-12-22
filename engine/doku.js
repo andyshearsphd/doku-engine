@@ -213,7 +213,10 @@ function cleanSave(o) {
     done: cleanRounds(o.done, /^\d+$/), daily: cleanRounds(o.daily, day), bank: Math.max(0, num(o.bank, 0)),
     sound: typeof o.sound === 'boolean' ? o.sound : true, auto: typeof o.auto === 'boolean' ? o.auto : !!C.rules.autoMarks, patterns: o.patterns === true
   });
-  out.cur = isObj(c) && Array.isArray(c.cells) && ((c.kind === 'level' && num(c.idx, -1) >= 0) || (c.kind === 'daily' && day.test(c.date))) ? c : null;
+  /* two rounds can be in progress at once: cur is the level, curDay is the daily. Up to 1.13.2 one slot (cur) held either. */
+  var isDay = function (x) { return isObj(x) && Array.isArray(x.cells) && x.kind === 'daily' && day.test(x.date); };
+  out.curDay = isDay(o.curDay) ? o.curDay : isDay(c) ? c : null;
+  out.cur = isObj(c) && Array.isArray(c.cells) && c.kind === 'level' && num(c.idx, -1) >= 0 ? c : null;
   if (o.mode !== 'light' && o.mode !== 'dark') delete out.mode;
   if (!isObj(o.said)) delete out.said;
   return out;
@@ -664,9 +667,9 @@ function levelCfg(i) {
 var current = 'home';
 function show(id) {
   ['home', 'levels', 'game', 'finale', 'about'].forEach(function (s) { $('#' + s).classList.toggle('active', s === id); });
-  current = id;
+  var from = current; current = id;
   if (id === 'home') renderHome();
-  if (id === 'levels') renderLevels();
+  if (id === 'levels') { renderLevels(); scrollLevels(from === 'game' && G && G.kind === 'level' ? G.id : firstOpen()); }
   if (id === 'home') applyUpdate();
 }
 
@@ -717,9 +720,9 @@ function paintHome() {
   $('#btnDaily').classList.toggle('hidden', !dailyOn);
   $('#btnDaily').textContent = C.text.daily + (S.daily[today] ? '  ✓' : '');
   var cont = $('#btnContinue');
-  var curOk = S.cur && (S.cur.kind === 'level' ? S.cur.idx >= 0 : S.cur.date === today);
-  cont.classList.toggle('hidden', !curOk);
-  $('#mainBtns').classList.toggle('two', !!curOk);
+  var going = toContinue();
+  cont.classList.toggle('hidden', !going);
+  $('#mainBtns').classList.toggle('two', !!going);
   cont.textContent = C.text.continueGame;
   var st = streak();
   $('#streak').textContent = (dailyOn && st > 0) ? ('Daily streak: ' + st + (st === 1 ? ' day' : ' days')) : '';
@@ -733,8 +736,12 @@ function streak() {
 function unlocked(i) { return C.rules.unlockAll || i === 0 || !!S.done[i - 1]; }
 function lastDone() { var mx = -1; for (var k in S.done) if (+k > mx) mx = +k; return mx; }
 function firstOpen() { var i = 0; while (S.done[i]) i++; return i; }
-/* the saved game, if it is this level's */
-function savedFor(i) { return S.cur && S.cur.kind === 'level' && S.cur.idx === i ? S.cur : null; }
+/* the rounds in progress: a level's saved board, a day's saved board, and what Continue opens (the level first; the Daily
+   button always opens the daily) */
+function savedFor(i) { return S.cur && S.cur.idx === i ? S.cur : null; }
+function savedDay(date) { return S.curDay && S.curDay.date === date ? S.curDay : null; }
+function toContinue() { return S.cur || savedDay(dateKey()); }
+function setSlot(kind, v) { S[kind === 'daily' ? 'curDay' : 'cur'] = v; }
 function levelTotal() {
   var mx = lastDone();
   var t = Math.max(C.levels.length, mx + 1 + 1 + 8);
@@ -756,6 +763,12 @@ function renderLevels() {
   fb.textContent = (fd && fd.buttonLabel) || C.finale.buttonLabel;
   fb.classList.toggle('hidden', !top);
   fb.dataset.n = top;
+}
+
+/* put level i in the middle of the list: the player's current level, or the one just left */
+function scrollLevels(i) {
+  var g = $('#levelGrid'), b = g.children[i];
+  g.scrollTop = b ? b.offsetTop - g.offsetTop - (g.clientHeight - b.offsetHeight) / 2 : 0;
 }
 
 /* ================= game state ================= */
@@ -810,6 +823,9 @@ function startDaily(date, restore) {
 /* hints per round and the most that can be banked. 0 is a real answer: no free hint. */
 function baseHints() { return Math.max(0, num(C.rules.hints, 1)); }
 function capHints() { return Math.max(baseHints(), num(C.rules.hintCap, 3)); }
+/* a round picked up again: the free hints it had left, plus what is in the bank now. The bank is shared with the other round
+   in progress, so a saved count could be out of date. */
+function restoredHints(h) { h = Math.max(0, num(h, baseHints())); return h >= baseHints() ? Math.min(capHints(), baseHints() + S.bank) : h; }
 /* which puzzle a saved board belongs to */
 function puzId(puz) { return Engine.hashString(JSON.stringify([puz.reg, puz.sol])); }
 function fits(save, puz) {
@@ -819,7 +835,7 @@ function fits(save, puz) {
 }
 function tipText() { return C.text.tipDouble.replace('{mark}', C.icons.mark); }
 function newGame(kind, id, puz, title, restore) {
-  if (restore && !fits(restore, puz)) { restore = null; S.cur = null; }
+  if (restore && !fits(restore, puz)) { restore = null; setSlot(kind, null); }
   clearTimeout(banterT); sw = null; saveWarned = false;   /* nothing from the last round carries over */
   var n = puz.n, cells = new Uint8Array(n * n), locked = {};
   var lv = kind === 'level' ? levelCfg(id) : null;
@@ -836,7 +852,7 @@ function newGame(kind, id, puz, title, restore) {
   var ollieNew = false;
   if (restore && restore.cells && restore.cells.length === cells.length) {
     for (var i = 0; i < cells.length; i++) cells[i] = restore.cells[i];
-    G.lives = restore.lives; G.hints = restore.hints; G.hintsUsed = restore.hintsUsed || 0;
+    G.lives = restore.lives; G.hints = restoredHints(restore.hints); G.hintsUsed = restore.hintsUsed || 0;
     G.mistakes = restore.mistakes || 0; G.elapsed = restore.elapsed || 0; G.credit = restore.credit || {}; G.ollie = restore.ollie == null ? -1 : restore.ollie;
     for (var ci = 0; ci < cells.length; ci++) if (cells[ci] === 2) G.credit[ci] = 1;
   }
@@ -875,9 +891,9 @@ function ollieSay() {
 }
 function saveCur() {
   if (!G) return;   /* nothing loaded yet: leave the saved game alone */
-  if (G.over) { S.cur = null; persist(); return; }
-  S.cur = { pz: G.pz, kind: G.kind, idx: G.kind === 'level' ? G.id : undefined, date: G.kind === 'daily' ? G.id : undefined,
-    cells: Array.prototype.slice.call(G.cells), lives: G.lives, hints: G.hints, hintsUsed: G.hintsUsed, mistakes: G.mistakes, elapsed: elapsed(), credit: G.credit, ollie: G.ollie };
+  if (G.over) { setSlot(G.kind, null); persist(); return; }
+  setSlot(G.kind, { pz: G.pz, kind: G.kind, idx: G.kind === 'level' ? G.id : undefined, date: G.kind === 'daily' ? G.id : undefined,
+    cells: Array.prototype.slice.call(G.cells), lives: G.lives, hints: G.hints, hintsUsed: G.hintsUsed, mistakes: G.mistakes, elapsed: elapsed(), credit: G.credit, ollie: G.ollie });
   persist();
 }
 
@@ -1100,7 +1116,7 @@ function stars() { return Math.max(1, 3 - (G.mistakes > 0 ? 1 : 0) - (G.hintsUse
 function win() {
   pauseTimer(); G.over = true;
   var t = Math.round(elapsed()), st = stars(), msg = '', img = '', isLast = false, nextLabel = '';
-  S.bank = Math.min(capHints() - baseHints(), Math.max(0, G.hints - baseHints() + (st === 3 ? 1 : 0))); persist();
+  S.bank = Math.min(capHints() - baseHints(), S.bank + (st === 3 ? 1 : 0)); persist();   /* spent hints already came out of the bank */
   var cat = C.cats[(G.kind === 'level' ? G.id : dayNumber(G.id)) % C.cats.length];
   if (G.kind === 'level') {
     var lv = levelCfg(G.id); msg = lv.message; img = lv.image;
@@ -1113,7 +1129,7 @@ function win() {
     msg = ms[dayNumber(G.id) % ms.length];
     S.daily[G.id] = { t: t, stars: st };
   }
-  S.cur = null; persist(); backup();
+  setSlot(G.kind, null); persist(); backup();
   var starsH = '';
   for (var sk = 0; sk < 3; sk++) starsH += '<span class="st' + (sk < st ? '' : ' off') + '" style="--d:' + (0.45 + sk * 0.35) + 's">★</span>';
   var wt = (C.text.winTitles && C.text.winTitles[st - 1]) || C.text.winTitle;
@@ -1156,7 +1172,7 @@ function bindWin(isLast) {
   if (hm) hm.onclick = function () { closeOv('ovWin'); show('home'); };
 }
 function lose() {
-  pauseTimer(); G.over = true; S.cur = null; persist(); sfx.lose();
+  pauseTimer(); G.over = true; setSlot(G.kind, null); persist(); sfx.lose();
   $('#loseSheet').innerHTML = '<h2>' + esc(C.text.loseTitle) + '</h2>' + (hostOn ? (function () { var sl = rareSpeaker('lose') || eggRoll() || speak('lose'); loseWho = sl && (sl.voice || sl.name); return sl ? '<div class="catpic wobble" style="width:120px;height:120px">' + sl.face() + '</div><div style="margin:2px 0 8px">' + nameTag(sl) + '</div><div class="bubble up">' + swrap(sl.t) + '</div>' : ''; })() : '') + (C.text.loseText ? '<p>' + esc(C.text.loseText) + '</p>' : '') +
     '<button class="btn" id="loseRetry">' + esc(C.text.retry) + '</button><button class="btn alt" id="loseBack">' + esc(C.text.backToLevels) + '</button>';
   var game = G;
@@ -1293,7 +1309,7 @@ function renderSettings() {
   };
   $('#tgReset').onclick = function () {
     if (!resetArmed) { resetArmed = true; renderSettings(); return; }
-    S.done = {}; S.daily = {}; S.cur = null; S.bank = 0; delete S.said; G = null; persist(); backup();
+    S.done = {}; S.daily = {}; S.cur = S.curDay = null; S.bank = 0; delete S.said; G = null; persist(); backup();
     closeOv('ovSettings'); show('home');
   };
   $('#setOk').onclick = function () { closeOv('ovSettings'); };
@@ -1302,10 +1318,10 @@ function renderSettings() {
 /* ================= wiring ================= */
 $('#btnPlay').onclick = function () { actx(); show('levels'); };
 $('#heroAv').onclick = function () { actx(); heroSay(true); };
-$('#btnDaily').onclick = function () { actx(); startDaily(); };
+$('#btnDaily').onclick = function () { actx(); var d = dateKey(); startDaily(d, savedDay(d)); };
 $('#btnContinue').onclick = function () {
   actx();
-  var c = S.cur; if (!c) { paintHome(); return; }
+  var c = toContinue(); if (!c) { paintHome(); return; }
   if (c.kind === 'level') startLevel(c.idx, c); else startDaily(c.date, c);
 };
 $('#btnHelpHome').onclick = openHelp;
@@ -1408,7 +1424,7 @@ $('#btnRestart').onclick = function () {
     return;
   }
   clearTimeout(restartArmed); restartArmed = null; b.textContent = '↻';
-  if (G && !G.over) { S.cur = null; restartCurrent(); }
+  if (G && !G.over) { setSlot(G.kind, null); restartCurrent(); }
 };
 document.addEventListener('visibilitychange', function () {
   if (document.hidden) { saveCur(); pauseTimer(); } else { resumeTimer(); if (current === 'home') paintHome(); checkUpdate(); }
