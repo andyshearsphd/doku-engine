@@ -102,31 +102,46 @@
     return reg;
   }
 
+  /*
+   * The searches below run thousands of times per puzzle, so columns and regions are bit masks (bit c = column c).
+   * They try columns left to right, exactly like the first version did: the order decides which puzzle a seed
+   * gives, so never change it (tests/run.js checks this against tests/puzzles.lock.json).
+   */
+
+  // regsBelow(n, reg)[r]: every region that has a square in row r or lower
+  function regsBelow(n, reg) {
+    var below = new Array(n + 1);
+    below[n] = 0;
+    for (var r = n - 1; r >= 0; r--) {
+      var m = below[r + 1];
+      for (var c = 0; c < n; c++) m |= 1 << reg[r][c];
+      below[r] = m;
+    }
+    return below;
+  }
+
   // Count solutions (stops at limit). Returns { count, first }.
   function solveCount(n, reg, allowDiag, limit) {
-    var count = 0, first = null;
-    var cols = new Array(n);
-    var usedCol = new Array(n).fill(false);
-    var usedReg = new Array(n).fill(false);
-    function rec(r) {
-      if (count >= limit) return;
+    var count = 0, first = null, cols = new Array(n), full = (1 << n) - 1, below = regsBelow(n, reg);
+    function rec(r, usedCol, usedReg, prev) {
       if (r === n) {
         count++;
         if (!first) first = cols.slice();
         return;
       }
-      for (var c = 0; c < n; c++) {
-        if (usedCol[c]) continue;
-        var g = reg[r][c];
-        if (usedReg[g]) continue;
-        if (!allowDiag && r > 0 && Math.abs(c - cols[r - 1]) <= 1) continue;
-        cols[r] = c; usedCol[c] = true; usedReg[g] = true;
-        rec(r + 1);
-        usedCol[c] = false; usedReg[g] = false;
+      if ((below[r] | usedReg) !== full) return;   // some region has no square left in the rows still to fill
+      var free = full & ~usedCol, row = reg[r];
+      if (!allowDiag) free &= ~(prev | prev << 1 | prev >> 1);
+      while (free) {
+        var bit = free & -free, c = 31 - Math.clz32(bit), g = 1 << row[c];
+        free ^= bit;
+        if (usedReg & g) continue;
+        cols[r] = c;
+        rec(r + 1, usedCol | bit, usedReg | g, bit);
         if (count >= limit) return;
       }
     }
-    rec(0);
+    rec(0, 0, 0, 0);
     return { count: count, first: first };
   }
 
@@ -300,25 +315,22 @@
 
   // Find any solution that differs from sol, or null if sol is the only one.
   function findAlt(n, reg, allowDiag, sol) {
-    var cols = new Array(n), usedCol = new Array(n).fill(false), usedReg = new Array(n).fill(false), found = null;
-    function rec(r) {
-      if (found) return;
-      if (r === n) {
-        for (var k = 0; k < n; k++) if (cols[k] !== sol[k]) { found = cols.slice(); return; }
-        return;
-      }
-      for (var c = 0; c < n; c++) {
-        if (usedCol[c]) continue;
-        var g = reg[r][c];
-        if (usedReg[g]) continue;
-        if (!allowDiag && r > 0 && Math.abs(c - cols[r - 1]) <= 1) continue;
-        cols[r] = c; usedCol[c] = true; usedReg[g] = true;
-        rec(r + 1);
-        usedCol[c] = false; usedReg[g] = false;
+    var cols = new Array(n), found = null, full = (1 << n) - 1, below = regsBelow(n, reg);
+    function rec(r, usedCol, usedReg, prev, same) {
+      if (r === n) { if (!same) found = cols.slice(); return; }
+      if ((below[r] | usedReg) !== full) return;
+      var free = full & ~usedCol, row = reg[r];
+      if (!allowDiag) free &= ~(prev | prev << 1 | prev >> 1);
+      while (free) {
+        var bit = free & -free, c = 31 - Math.clz32(bit), g = 1 << row[c];
+        free ^= bit;
+        if (usedReg & g) continue;
+        cols[r] = c;
+        rec(r + 1, usedCol | bit, usedReg | g, bit, same && c === sol[r]);
         if (found) return;
       }
     }
-    rec(0);
+    rec(0, 0, 0, 0, true);
     return found;
   }
 

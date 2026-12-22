@@ -79,6 +79,7 @@
   <div class="overlay" id="ovHelp"><div class="sheet" id="helpSheet"></div></div>
   <div class="overlay" id="ovSettings"><div class="sheet" id="settingsSheet"></div></div>
   <div class="overlay" id="loading"><div id="loadingText"></div></div>
+  <div id="toast" role="status"></div>
 </div>
 `);
 })();

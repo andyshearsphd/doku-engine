@@ -168,8 +168,8 @@ window.CONFIG = {
 
   rules: {
     allowDiagonalTouch: false,
-    lives: 3, hints: 1, hintCap: 3,
-    autoMarks: false,
+    lives: 3, hints: 1, hintCap: 3,   // hints: free hints per level (0 for none). hintCap: the most that can be saved up
+    autoMarks: false,      // the starting choice for Auto mark. The player's own choice in Settings wins from then on
     unlockAll: false,      // true opens every level, handy while testing
     doubleTapMs: 450       // how fast (in ms) the second tap must come to place a critter. Raise it if double taps are missed
   },
@@ -192,6 +192,7 @@ window.CONFIG = {
     ],
     noTouch: "No two critters can sit next to each other, not even diagonally.",
     tipDouble: "Tap to mark {mark}, double tap for a critter",
+    saveFail: "Your progress is not being saved. This phone may be out of storage.",   // shown at the top if saving stops working
     smartWrap: true,   // keeps short words with the next word and breaks between sentences. false turns it off
     combo: ["", "", "Nice!", "Great!", "Awesome!", "Wonderful!", "Amazing!", "UNREAL!"]
   },

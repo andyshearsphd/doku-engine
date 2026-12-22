@@ -19,6 +19,7 @@ Exports: `hashString(s)`, `rng(seed)`, `generate(n, opts)`, `solveCount`, `logic
 
 - `generate(n, {seed, allowDiag, starter, maxTier})` returns a puzzle `{n, reg, sol, starter, sizes, ...}`. `reg[r][c]` is the region index of a cell. `sol[r]` is the column of the critter in row `r`. `starter` is always computed as `{r, c}` (a cell in the smallest region); the game only gives it free when the level has `starter: true`. `maxTier` 1 to 4 is how hard the logic may be (see CUSTOMIZE notes in the games).
 - Same seed gives the same puzzle on every device. Every puzzle is verified to have exactly one solution and to be solvable by the logic tiers.
+- The solution searches use bit masks and try columns left to right. That order decides which puzzle a seed gives, so never change it (`tests/run.js` checks it).
 - Cell index everywhere in the UI is `row * n + col`.
 
 ## engine/doku.js (the game), in file order
@@ -27,11 +28,11 @@ Exports: `hashString(s)`, `rng(seed)`, `generate(n, opts)`, `solveCount`, `logic
 | --- | --- |
 | settings with built in defaults | `DEFAULT_LEVELS`, `DEFAULTS` (the full list of config keys with defaults), `merge()` (objects merge, arrays replace), `C` (merged config), `SKEY`, `art()`, `emph()`, `eggRoll()` (cameos) |
 | small helpers | `$`, `esc`, `nl`, `fmt`, `dateKey`, `dayNumber`, `candy(i)`, then the theme and background floater setup |
-| saved progress | `S` (saved state) and `persist()` |
+| saved progress | `S` (saved state), `cleanSave()` repairs odd pieces, `persist()` saves (clears old puzzles if storage is full, else `toast()`), `backup()` writes the second copy |
 | critter pictures | `svgCat(color)` plain fallback face, `catHtml(cat)`, `RARE`/`OLLIE` (the rare critter), `catForRegion(g)` |
 | sound | WebAudio synth: `audioSessionType` (iPhone audio session: "playback" while Sound is on so the ringer switch does not mute it, "ambient" when off), `actx`, `blip`, `bell`, `coin`, `buzz`, `VOICES`, `meow(who, sad)`, `sfx` (tap, mark, ding, hint, undo, bad, win, lose, cat) |
 | the host | `speak(kind)` picks who talks (host or a guest) and a line, `say()` (in game bubble), `heroSay()` (home screen), `avatarMix()`, `polaroid()` |
-| puzzle cache | `getPuzzle(key, size, opts)` builds the seed signature, caches in memory and localStorage. `levelCfg(i)` merges a level over the endless fallback |
+| puzzle cache | `getPuzzle(key, size, opts)` builds the seed signature and keeps puzzles in memory only. `levelCfg(i)` merges a level over the endless fallback |
 | screens | `show(id)`, `openOv/closeOv`, `renderHome`, `renderLevels`, `levelTotal`, `unlocked`, timer helpers |
 | game state | `startLevel`, `startDaily`, `newGame` (creates `G`), `saveCur`, `buildBoard`, `paintCell`, effects (`fxBurst`, `sweepFx`, `comboPop`, `cannons`), `recomputeAuto`, `undo`, `onCell`, `setState`, `tryCat`, `useHint`, `checkWin` |
 | win and lose | `win()` builds the popup, `bindWin`, `lose()`, `confetti()` |
@@ -56,7 +57,7 @@ Host moments: welcome, start, daily, back, place, mark, wrong, hint, undo, idle,
 - **Puzzle seed signature:** `[seed, 'L'+idx, size, starter?1:0, maxTier, allowDiag?1:0, 'v1']` for levels, `'D'+date` for the daily. Changing any of these changes puzzles.
 - **Rare critter:** `G.ollie` is -1 (none), -2 (pending) or a region index. It is assigned only when at least 2 and fewer than n critters are on the board, so it is never the first or last found. (The field name `ollie` is kept for save compatibility.)
 - **Cameos:** `eggRoll()` is called after a round in `win()` and `lose()`; the chances add up in list order.
-- **Milestones:** after beating level `n-1` where `finaleDef(n)` is set, the win button opens the milestone screen. Biggest matching `every` wins. A milestone with `art` shows that critter (with a name tag) even if the host is off.
+- **Milestones:** after beating level `n-1` where `finaleDef(n)` is set, the win button opens the milestone screen. Biggest matching `every` wins. The button on the Levels screen opens the last milestone reached, and Play on from there goes to `firstOpen()`. A milestone with `art` shows that critter (with a name tag) even if the host is off.
 - **Test hashes:** `FORCE` reads `location.hash` once. It forces a cameo, the rare critter, or opens a milestone screen (the `hash` values from config). `#sounddebug` shows an audio readout (not an event).
 - **Build stamps:** `<html data-build>` is the game's `config.build`, `<html data-engine>` is the engine version.
 
@@ -66,7 +67,9 @@ Host moments: welcome, start, daily, back, place, mark, wrong, hint, undo, idle,
 
 - Key `SKEY = 'cat-puzzle-' + hashString(seed + '|' + title).toString(36)`. The prefix is fixed on purpose so existing saves keep working. Never change `seed` or `title` of a shipped game.
 - Value `S`: `{done: {idx: {t, stars}}, daily: {date: {t, stars}}, bank, sound, auto, patterns, mode, cur}`. `mode` is `light` or `dark` once the player has used the Dark mode switch, otherwise missing (then `theme.mode` decides). `cur` is the game in progress `{kind, idx|date, cells, lives, hints, hintsUsed, mistakes, elapsed, credit, ollie}`.
-- Puzzle cache keys `SKEY + '-p-' + hash` hold generated puzzles.
+- `SKEY + '-bak'` is a second copy, written when the game opens and after every round. It is used when the main save is missing or damaged. `SKEY + '-bad'` holds a damaged save that was set aside.
+- `cur.pz` is the id of the puzzle the board belongs to (`puzId`). `fits()` drops a board that does not match.
+- Versions before 1.13.2 also stored puzzles under `SKEY + '-p-' + hash`. They are deleted when the game opens.
 
 ## CSS and markup
 
@@ -78,5 +81,5 @@ Host moments: welcome, start, daily, back, place, mark, wrong, hint, undo, idle,
 ## Rules for changing the engine
 
 1. Engine code never contains game specific names, text or art. If a game needs different content (words, art, sounds, colors), add a config option. A change to how the game plays (controls, rules, timing, scoring) is NOT an option: it changes for every game, and every game is synced to it. Add a gameplay option only if Andy asks for one.
-2. A change that could alter an existing game's look or puzzles must be proved harmless with `tests/screens.js` (see README): build the old and new, compare screenshots pixel by pixel.
+2. A change that could alter an existing game's look or puzzles must be proved harmless: `tests/run.js` must pass and `tests/screens.js --compare` should show only the differences you meant (see README, Testing).
 3. Release: bump `VERSION` and `engine/version.js`, update `CHANGELOG.md` and the README games table, commit as `X.Y.Z: summary`, push `main`. No tags. Games update only when asked, with `tools/sync.sh`.

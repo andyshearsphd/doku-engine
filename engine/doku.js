@@ -49,6 +49,7 @@ var DEFAULTS = {
     noTouch: 'No two critters can sit next to each other, not even diagonally.',
     tipDouble: 'Tap to mark {mark}, double tap for a critter',
     smartWrap: true,
+    saveFail: 'Your progress is not being saved. This phone may be out of storage.',
     combo: ['', '', 'Nice!', 'Great!', 'Awesome!', 'Wonderful!', 'Amazing!', 'UNREAL!']
   },
   levels: DEFAULT_LEVELS,
@@ -76,7 +77,8 @@ var CR = window.CRITTERS || {};
 /* art(id, anim): a drawn critter from critters.js, or the plain fallback face */
 function art(id, anim) {
   var f = CR.art && id && CR.art[id];
-  return f ? f(!!anim) : svgCat('#ffb36b');
+  try { if (f) return f(!!anim); } catch (e) { console.error(e); }
+  return svgCat('#ffb36b');
 }
 function hasArt(id) { return !!(CR.art && id && CR.art[id]); }
 function emph(s) { return esc(s).replace(/\*([^*]+)\*/g, '<b class="emph">$1</b>'); }
@@ -196,25 +198,68 @@ function makeBg() {
 }
 
 /* ================= saved progress ================= */
-var S = { done: {}, daily: {}, bank: 0, sound: true, auto: false, patterns: false, cur: null };
-/* A damaged save is set aside (never thrown away) and the last good copy is used. */
-function readSave(k) {
-  try { var r = localStorage.getItem(k); if (!r) return null; var o = JSON.parse(r); return o && typeof o === 'object' && !Array.isArray(o) ? o : false; } catch (e) { return false; }
+var SBACK = SKEY + '-bak', SBAD = SKEY + '-bad';
+function num(x, d) { return typeof x === 'number' && isFinite(x) ? x : d; }
+function isObj(x) { return !!x && typeof x === 'object' && !Array.isArray(x); }
+/* the round records: keep every entry that makes sense, fix or drop the rest */
+function cleanRounds(o, keyOk) {
+  var out = {}, k;
+  if (isObj(o)) for (k in o) if (keyOk.test(k) && isObj(o[k])) out[k] = { t: Math.max(0, num(o[k].t, 0)), stars: Math.min(3, Math.max(1, Math.round(num(o[k].stars, 1)))) };
+  return out;
 }
-(function () {
-  var main = readSave(SKEY);
+/* turn whatever was stored into a complete save, so a missing or odd piece can never break a screen */
+function cleanSave(o) {
+  var c = o.cur, day = /^\d{4}-\d\d-\d\d$/, out = Object.assign({}, o, {
+    done: cleanRounds(o.done, /^\d+$/), daily: cleanRounds(o.daily, day), bank: Math.max(0, num(o.bank, 0)),
+    sound: typeof o.sound === 'boolean' ? o.sound : true, auto: typeof o.auto === 'boolean' ? o.auto : !!C.rules.autoMarks, patterns: o.patterns === true
+  });
+  out.cur = isObj(c) && Array.isArray(c.cells) && ((c.kind === 'level' && num(c.idx, -1) >= 0) || (c.kind === 'daily' && day.test(c.date))) ? c : null;
+  if (o.mode !== 'light' && o.mode !== 'dark') delete out.mode;
+  if (!isObj(o.said)) delete out.said;
+  return out;
+}
+function storeGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+function storePut(k, v) { try { localStorage.setItem(k, v); return true; } catch (e) { return false; } }
+function readSave(k) {
+  try { var o = JSON.parse(storeGet(k)); return isObj(o) ? cleanSave(o) : null; } catch (e) { return null; }
+}
+/* puzzles used to be stored too. They are quick to make now, so clear them out: every game on the same site shares one small space. */
+function dropPuzzles(anyGame) {
   try {
-    if (main === false) localStorage.setItem(SKEY + '-bad', localStorage.getItem(SKEY));
-    else if (main) localStorage.setItem(SKEY + '-bak', localStorage.getItem(SKEY));
+    var pre = SKEY + '-p-', k = Object.keys(localStorage);
+    for (var i = 0; i < k.length; i++) if (k[i].indexOf(pre) === 0 || (anyGame && /^cat-puzzle-[a-z0-9]+-p-/.test(k[i]))) localStorage.removeItem(k[i]);
   } catch (e) { }
-  if (main === false) main = readSave(SKEY + '-bak');
-  if (main) S = Object.assign(S, main);
-  if (!S.done || typeof S.done !== 'object') S.done = {};
-  if (!S.daily || typeof S.daily !== 'object') S.daily = {};
-  if (S.cur && (typeof S.cur !== 'object' || !Array.isArray(S.cur.cells))) S.cur = null;
-})();
+}
+dropPuzzles(false);
+/* the main save, or the backup if the main one is missing or damaged. A damaged save is set aside (never thrown away). */
+var S = readSave(SKEY);
+if (!S) {
+  var rawBad = storeGet(SKEY); if (rawBad) storePut(SBAD, rawBad);
+  S = readSave(SBACK) || cleanSave({});
+}
 applyTheme(S.mode ? S.mode === 'dark' : LIGHT_THEME.mode === 'dark');
-function persist() { try { localStorage.setItem(SKEY, JSON.stringify(S)); } catch (e) { } }
+var saveWarned = false;   /* the player is told once per round when saving does not work */
+function persist() {
+  var v = JSON.stringify(S);
+  if (storePut(SKEY, v)) return true;
+  dropPuzzles(true);
+  if (storePut(SKEY, v)) return true;
+  try { localStorage.removeItem(SBAD); localStorage.removeItem(SBACK); } catch (e) { }   /* last resort: the live save matters most */
+  if (storePut(SKEY, v)) return true;
+  if (!saveWarned) { saveWarned = true; toast(C.text.saveFail); }
+  return false;
+}
+/* a second copy, made when the game opens and after every round */
+function backup() { storePut(SBACK, JSON.stringify(S)); }
+backup();
+/* a short message at the top of the screen */
+var toastT = 0;
+function toast(msg) {
+  if (!msg) return;
+  var el = $('#toast');
+  el.textContent = msg; el.classList.add('on');
+  clearTimeout(toastT); toastT = setTimeout(function () { el.classList.remove('on'); }, 6000);
+}
 
 /* ================= cat pictures ================= */
 function svgCat(color) {
@@ -342,7 +387,7 @@ function paintScene(kind, id) {
   var el = $('#scene'), place = placeFor(kind, id), list = place && place.scenes, h = '';
   if (list && list.length && CR.scenes) {
     var f = CR.scenes[list[Math.floor(roundNo(kind, id) / PLACES.length) % list.length]];
-    if (f) h = f();
+    try { if (f) h = f(); } catch (e) { console.error(e); }
   }
   el.innerHTML = h;
   $('#game').classList.toggle('scened', !!h);
@@ -596,6 +641,7 @@ function showHero(sp, fromTap) {
   bump(av, sp.isRue ? 'talk' : 'wobble');
 }
 setInterval(function () {
+  if (current === 'home' && homeDay !== dateKey()) paintHome();
   if (hostOn && current === 'game' && G && !G.over && !document.querySelector('.overlay.active') && Date.now() - lastAct > 25000) say('idle');
 }, 3000);
 
@@ -604,11 +650,9 @@ var memPuz = {};
 function getPuzzle(key, size, o, fresh) {
   var sig = [C.seed, key, size, o.starter ? 1 : 0, o.maxTier, ALLOW_DIAG ? 1 : 0, 'v1'].join('|');
   if (memPuz[sig] && !fresh) return memPuz[sig];
-  var ck = SKEY + '-p-' + Engine.hashString(sig).toString(36);
-  try { var s = !fresh && localStorage.getItem(ck); if (s) { var p0 = JSON.parse(s); if (p0 && p0.reg) return (memPuz[sig] = p0); } } catch (e) { }
   var p = Engine.generate(size, { seed: Engine.hashString(sig), allowDiag: ALLOW_DIAG, starter: !!o.starter, maxTier: o.maxTier || 4 });
+  if (!p) throw new Error('No puzzle for ' + sig);
   memPuz[sig] = p;
-  try { localStorage.setItem(ck, JSON.stringify(p)); } catch (e) { }
   return p;
 }
 function levelCfg(i) {
@@ -662,12 +706,16 @@ function renderHome() {
   else { var ch = ''; C.cats.slice(0, 6).forEach(function (c) { ch += '<div class="pic" style="width:64px;height:64px">' + catHtml(c) + '</div>'; }); row.innerHTML = ch; row.style.cssText = 'display:flex;gap:10px;justify-content:center;margin:8px 0 14px'; }
   document.documentElement.setAttribute('data-build', BUILD); document.documentElement.setAttribute('data-engine', ENGINE_VERSION);
   $('#btnPlay').textContent = C.text.play;
-  var dailyOn = C.daily.enabled;
-  $('#btnDaily').classList.toggle('hidden', !dailyOn);
-  var today = dateKey();
-  $('#btnDaily').textContent = C.text.daily + (S.daily[today] ? '  ✓' : '');
   $('#btnHelpHome').textContent = '? ' + (C.text.helpShort || C.text.help);
   $('#btnSettingsHome').textContent = '⚙ ' + C.text.settings;
+  paintHome();
+}
+/* the parts of the home screen that depend on the day and the saved game. Also redrawn when the app comes back to the front. */
+var homeDay = '';
+function paintHome() {
+  var dailyOn = C.daily.enabled, today = homeDay = dateKey();
+  $('#btnDaily').classList.toggle('hidden', !dailyOn);
+  $('#btnDaily').textContent = C.text.daily + (S.daily[today] ? '  ✓' : '');
   var cont = $('#btnContinue');
   var curOk = S.cur && (S.cur.kind === 'level' ? S.cur.idx >= 0 : S.cur.date === today);
   cont.classList.toggle('hidden', !curOk);
@@ -683,24 +731,29 @@ function streak() {
   return n;
 }
 function unlocked(i) { return C.rules.unlockAll || i === 0 || !!S.done[i - 1]; }
+function lastDone() { var mx = -1; for (var k in S.done) if (+k > mx) mx = +k; return mx; }
+function firstOpen() { var i = 0; while (S.done[i]) i++; return i; }
+/* the saved game, if it is this level's */
+function savedFor(i) { return S.cur && S.cur.kind === 'level' && S.cur.idx === i ? S.cur : null; }
 function levelTotal() {
-  var mx = -1; for (var k in S.done) if (+k > mx) mx = +k;
+  var mx = lastDone();
   var t = Math.max(C.levels.length, mx + 1 + 1 + 8);
   return Math.ceil(t / 4) * 4;
 }
 function renderLevels() {
   $('#levelsTitle').textContent = C.text.levels;
-  var g = $('#levelGrid'), h = '', firstOpen = -1, total = levelTotal(), i;
-  for (i = 0; i < total; i++) if (!S.done[i] && unlocked(i) && firstOpen < 0) firstOpen = i;
+  var g = $('#levelGrid'), h = '', open = firstOpen(), total = levelTotal(), i;
   for (i = 0; i < total; i++) {
     var d = S.done[i], un = unlocked(i);
     var stars = d ? '★★★'.slice(0, d.stars) : '';
-    h += '<button class="lv ' + (!un ? 'locked ' : '') + (i === firstOpen ? 'current' : '') + '" style="--c:' + candy(i) + '" data-i="' + i + '">' +
+    h += '<button class="lv ' + (!un ? 'locked ' : '') + (i === open ? 'current' : '') + '" style="--c:' + candy(i) + '" data-i="' + i + '">' +
       (un ? (i + 1) : '🔒') + '<small>' + stars + '</small></button>';
   }
   g.innerHTML = h;
-  var fb = $('#btnFinale'), top = 0; for (var m = 99; S.done[m]; m += 100) top = m + 1;
-  fb.textContent = C.finale.buttonLabel;
+  /* the button for the last milestone the player reached */
+  var fb = $('#btnFinale'), top = 0, fd = null;
+  for (var m = lastDone() + 1; m > 0 && !top; m--) if (S.done[m - 1] && (fd = finaleDef(m))) top = m;
+  fb.textContent = (fd && fd.buttonLabel) || C.finale.buttonLabel;
   fb.classList.toggle('hidden', !top);
   fb.dataset.n = top;
 }
@@ -754,6 +807,9 @@ function startDaily(date, restore) {
     newGame('daily', date, puz, C.text.daily, fresh ? null : restore);
   }, 'home');
 }
+/* hints per round and the most that can be banked. 0 is a real answer: no free hint. */
+function baseHints() { return Math.max(0, num(C.rules.hints, 1)); }
+function capHints() { return Math.max(baseHints(), num(C.rules.hintCap, 3)); }
 /* which puzzle a saved board belongs to */
 function puzId(puz) { return Engine.hashString(JSON.stringify([puz.reg, puz.sol])); }
 function fits(save, puz) {
@@ -764,13 +820,14 @@ function fits(save, puz) {
 function tipText() { return C.text.tipDouble.replace('{mark}', C.icons.mark); }
 function newGame(kind, id, puz, title, restore) {
   if (restore && !fits(restore, puz)) { restore = null; S.cur = null; }
+  clearTimeout(banterT); sw = null; saveWarned = false;   /* nothing from the last round carries over */
   var n = puz.n, cells = new Uint8Array(n * n), locked = {};
   var lv = kind === 'level' ? levelCfg(id) : null;
   if (lv && lv.starter && puz.starter) { var si = puz.starter.r * n + puz.starter.c; cells[si] = 2; locked[si] = 1; }
   G = {
     kind: kind, id: id, puz: puz, title: title, cells: cells, locked: locked, history: [],
-    lives: C.rules.lives, hints: Math.min(C.rules.hintCap || 3, (C.rules.hints || 1) + (S.bank || 0)), hintsUsed: 0, mistakes: 0,
-    elapsed: 0, t0: Date.now(), running: false, over: false, pendingTap: {}, combo: 0, ollie: -1
+    lives: C.rules.lives, hints: Math.min(capHints(), baseHints() + (S.bank || 0)), hintsUsed: 0, mistakes: 0,
+    elapsed: 0, t0: Date.now(), running: false, over: false, pendingTap: {}, combo: 0, ollie: -1, pz: puzId(puz)
   };
   var place = placeFor(kind, id); G.place = place ? place.id : '';
   if (C.casting.enabled) G.crit = castDeal(kind, id, n);
@@ -819,7 +876,7 @@ function ollieSay() {
 function saveCur() {
   if (!G) return;   /* nothing loaded yet: leave the saved game alone */
   if (G.over) { S.cur = null; persist(); return; }
-  S.cur = { pz: puzId(G.puz), kind: G.kind, idx: G.kind === 'level' ? G.id : undefined, date: G.kind === 'daily' ? G.id : undefined,
+  S.cur = { pz: G.pz, kind: G.kind, idx: G.kind === 'level' ? G.id : undefined, date: G.kind === 'daily' ? G.id : undefined,
     cells: Array.prototype.slice.call(G.cells), lives: G.lives, hints: G.hints, hintsUsed: G.hintsUsed, mistakes: G.mistakes, elapsed: elapsed(), credit: G.credit, ollie: G.ollie };
   persist();
 }
@@ -950,7 +1007,7 @@ function applyWrong() {
 function snapshot() { G.history.push(new Uint8Array(G.cells)); if (G.history.length > 300) G.history.shift(); }
 function undo() {
   if (!G || G.over || !G.history.length) return;
-  G.cells = G.history.pop();
+  G.cells = G.history.pop(); G.pendingTap = {};
   applyWrong(); recomputeAuto(); repaintAll(); saveCur(); sfx.undo();
   say('undo', 'ok', 0.5);
 }
@@ -1027,7 +1084,7 @@ function useHint() {
   for (var g = 0; g < n; g++) if (!has[g] && G.puz.sizes[g] < bs) { bs = G.puz.sizes[g]; best = g; }
   if (best < 0) return;
   for (var r = 0; r < n; r++) if (G.puz.reg[r][G.puz.sol[r]] === best) { i = r * n + G.puz.sol[r]; break; }
-  if (G.hints > (C.rules.hints || 1)) { S.bank = Math.max(0, (S.bank || 0) - 1); persist(); }
+  if (G.hints > baseHints()) { S.bank = Math.max(0, (S.bank || 0) - 1); persist(); }
   G.hints--; G.hintsUsed++; updateHintBadge(); sfx.hint();
   say('hint');
   tryCat(i, true);
@@ -1043,7 +1100,7 @@ function stars() { return Math.max(1, 3 - (G.mistakes > 0 ? 1 : 0) - (G.hintsUse
 function win() {
   pauseTimer(); G.over = true;
   var t = Math.round(elapsed()), st = stars(), msg = '', img = '', isLast = false, nextLabel = '';
-  S.bank = Math.min((C.rules.hintCap || 3) - (C.rules.hints || 1), Math.max(0, G.hints - (C.rules.hints || 1) + (st === 3 ? 1 : 0))); persist();
+  S.bank = Math.min(capHints() - baseHints(), Math.max(0, G.hints - baseHints() + (st === 3 ? 1 : 0))); persist();
   var cat = C.cats[(G.kind === 'level' ? G.id : dayNumber(G.id)) % C.cats.length];
   if (G.kind === 'level') {
     var lv = levelCfg(G.id); msg = lv.message; img = lv.image;
@@ -1056,7 +1113,7 @@ function win() {
     msg = ms[dayNumber(G.id) % ms.length];
     S.daily[G.id] = { t: t, stars: st };
   }
-  S.cur = null; persist();
+  S.cur = null; persist(); backup();
   var starsH = '';
   for (var sk = 0; sk < 3; sk++) starsH += '<span class="st' + (sk < st ? '' : ' off') + '" style="--d:' + (0.45 + sk * 0.35) + 's">★</span>';
   var wt = (C.text.winTitles && C.text.winTitles[st - 1]) || C.text.winTitle;
@@ -1092,7 +1149,7 @@ function bindWin(isLast) {
   if (rd) rd.onclick = function () { var id = G.id; closeOv('ovWin'); startLevel(id); };
   if (nx) nx.onclick = function () {
     closeOv('ovWin');
-    if (isLast) { openFinale(G.id + 1); return; }
+    if (isLast) { openFinale(G.id + 1, true); return; }
     startLevel(G.id + 1);
   };
   if (lv) lv.onclick = function () { closeOv('ovWin'); show('levels'); };
@@ -1128,7 +1185,7 @@ function confetti(inFinale) {
 
 /* finale */
 var finaleTimer = null;
-var finaleN = 100;
+var finaleN = 100, finaleNext = 0;
 /* the milestone screen for a level count n: the biggest milestone that divides n wins, else the plain finale */
 function finaleDef(n) {
   var best = null, i, m;
@@ -1138,8 +1195,10 @@ function finaleDef(n) {
   if (C.finale.every > 0 && n > 0 && n % C.finale.every === 0) return C.finale;
   return null;
 }
-function openFinale(n) {
+/* won = opened by winning the level before it. Play on then goes to the next level, otherwise to the first one not beaten yet. */
+function openFinale(n, won) {
   finaleN = (typeof n === 'number' && n > 0) ? n : (C.finale.every || 100);
+  finaleNext = won && !S.done[finaleN] ? finaleN : firstOpen();
   var def = finaleDef(finaleN) || C.finale;
   var t = def.title || 'You Won!', h = '';
   for (var k = 0; k < t.length; k++) h += '<span style="--i:' + k + ';--c:' + candy(k) + '">' + (t[k] === ' ' ? '&nbsp;' : esc(t[k])) + '</span>';
@@ -1234,7 +1293,7 @@ function renderSettings() {
   };
   $('#tgReset').onclick = function () {
     if (!resetArmed) { resetArmed = true; renderSettings(); return; }
-    S.done = {}; S.daily = {}; S.cur = null; persist(); G = null;
+    S.done = {}; S.daily = {}; S.cur = null; S.bank = 0; delete S.said; G = null; persist(); backup();
     closeOv('ovSettings'); show('home');
   };
   $('#setOk').onclick = function () { closeOv('ovSettings'); };
@@ -1246,7 +1305,7 @@ $('#heroAv').onclick = function () { actx(); heroSay(true); };
 $('#btnDaily').onclick = function () { actx(); startDaily(); };
 $('#btnContinue').onclick = function () {
   actx();
-  var c = S.cur; if (!c) return;
+  var c = S.cur; if (!c) { paintHome(); return; }
   if (c.kind === 'level') startLevel(c.idx, c); else startDaily(c.date, c);
 };
 $('#btnHelpHome').onclick = openHelp;
@@ -1265,10 +1324,10 @@ $('#gameBack').onclick = function () { saveCur(); pauseTimer(); show(G && G.kind
 $('#levelGrid').onclick = function (e) {
   var b = e.target.closest('.lv'); if (!b) return;
   var i = +b.dataset.i; if (!unlocked(i)) return;
-  actx(); startLevel(i, S.cur && S.cur.kind === 'level' && S.cur.idx === i ? S.cur : null);
+  actx(); startLevel(i, savedFor(i));
 };
 $('#btnFinale').onclick = function () { openFinale(+($('#btnFinale').dataset.n) || 100); };
-$('#finaleBack').onclick = function () { clearInterval(finaleTimer); startLevel(finaleN); };
+$('#finaleBack').onclick = function () { clearInterval(finaleTimer); startLevel(finaleNext, savedFor(finaleNext)); };
 $('#finaleLevels').onclick = function () { show('levels'); };
 $('#board').addEventListener('click', function (e) {
   if (swipedFlag) { swipedFlag = false; return; }
@@ -1300,21 +1359,30 @@ var sw = null, swipedFlag = false;
       sw.count++;
     }
   }
+  function finish() {
+    if (sw && sw.active) {
+      if (sw.count >= 5) sfx.swEnd(sw.mode === 'mark');
+      if (sw.count > 0) saveCur();
+    }
+    sw = null;
+  }
+  /* a second finger does not take over a swipe. But a primary touch means every earlier finger is up, so a swipe whose
+     end was never reported cannot block the board. */
   b.addEventListener('pointerdown', function (e) {
-    if (sw && sw.active && e.pointerId !== sw.id) return;   /* a second finger does not take over a swipe */
-    swipedFlag = false; sw = null;
+    if (sw && sw.active && e.pointerId !== sw.id && !e.isPrimary && Date.now() - sw.last < 2000) return;
+    finish(); swipedFlag = false;
     if (!G || G.over || e.button > 0) return;
     var i = cellAt(e.clientX, e.clientY); if (i < 0) return;
     var s = G.cells[i], mode = (s === 0 || s === 3) ? 'mark' : (s === 1 ? 'erase' : null);
     if (!mode || G.locked[i]) return;
-    sw = { start: i, mode: mode, x: e.clientX, y: e.clientY, active: false, seen: {}, count: 0, snapped: false, lastSnd: 0, id: e.pointerId };
+    sw = { start: i, mode: mode, x: e.clientX, y: e.clientY, active: false, seen: {}, count: 0, snapped: false, lastSnd: 0, last: Date.now(), id: e.pointerId };
   });
   b.addEventListener('pointermove', function (e) {
     if (!sw || !G || G.over || e.pointerId !== sw.id) return;
     var i = cellAt(e.clientX, e.clientY);
     if (!sw.active) {
       if (i < 0 || i === sw.start) return;
-      sw.active = true; swipedFlag = true; actx(); lastAct = Date.now();
+      sw.active = true; swipedFlag = true; G.pendingTap = {}; actx(); lastAct = Date.now();
       try { b.setPointerCapture(sw.id); } catch (err) { }
       visit(sw.start);
     }
@@ -1322,17 +1390,10 @@ var sw = null, swipedFlag = false;
     var r = b.getBoundingClientRect(), cs = r.width / G.puz.n, dx = e.clientX - sw.x, dy = e.clientY - sw.y;
     var steps = Math.max(1, Math.ceil(Math.max(Math.abs(dx), Math.abs(dy)) / (cs / 3)));
     for (var k = 1; k <= steps; k++) visit(cellAt(sw.x + dx * k / steps, sw.y + dy * k / steps));
-    sw.x = e.clientX; sw.y = e.clientY;
+    sw.x = e.clientX; sw.y = e.clientY; sw.last = Date.now();
     e.preventDefault();
   });
-  function end(e) {
-    if (!sw || e.pointerId !== sw.id) return;
-    if (sw.active) {
-      if (sw.count >= 5) sfx.swEnd(sw.mode === 'mark');
-      if (sw.count > 0) saveCur();
-    }
-    sw = null;
-  }
+  function end(e) { if (sw && e.pointerId === sw.id) finish(); }
   b.addEventListener('pointerup', end); b.addEventListener('pointercancel', end);
 })();
 
@@ -1350,7 +1411,7 @@ $('#btnRestart').onclick = function () {
   if (G && !G.over) { S.cur = null; restartCurrent(); }
 };
 document.addEventListener('visibilitychange', function () {
-  if (document.hidden) { saveCur(); pauseTimer(); } else { resumeTimer(); checkUpdate(); }
+  if (document.hidden) { saveCur(); pauseTimer(); } else { resumeTimer(); if (current === 'home') paintHome(); checkUpdate(); }
 });
 ['gesturestart', 'gesturechange'].forEach(function (ev) { document.addEventListener(ev, function (e) { e.preventDefault(); }); });
 document.addEventListener('contextmenu', function (e) { if (e.target.tagName !== 'TEXTAREA') e.preventDefault(); });

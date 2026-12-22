@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.13.2 (2026-12-22)
+
+Fixes for every game, on top of 1.13.1. No puzzle changes.
+
+- 10x10 puzzles are made about 12 times faster, so winning no longer freezes the celebration (slowest seen: about 0.1 seconds, was about 1 to 2). Every puzzle checked is identical to before.
+- When the phone's storage is full, old stored puzzles are cleared and the save is tried again. If it still fails, a message says so (`text.saveFail`). Puzzles are no longer stored on the phone at all.
+- The backup save is now also made after every round, and odd or missing pieces of a save are repaired.
+- Tap, undo, tap is a mark again, not a guess that costs a life.
+- A swipe whose end the phone never reports no longer blocks later swipes (new in 1.13.1).
+- The home screen shows the right day when the app comes back or stays open past midnight.
+- Play on, from the milestone button on the Levels screen, goes to the first level not beaten yet and keeps its board.
+- The milestone button shows the last milestone reached and follows `finale.every` and `milestones` (0 and none hide it).
+- Reset progress also clears banked hints and the backup.
+- `rules.autoMarks` now sets where Auto mark starts for a new player, and `rules.hints: 0` gives no free hint.
+- A drawing with an error in it shows the plain face instead of stopping the game.
+- Tests: `node tests/run.js ../Game` plays the game and says pass or fail (27 checks), including a lock on 1,530 puzzles of the shipped games. `tests/screens.js` is repaired and can compare two runs. `taps.js` and `stars.js` are now part of `run.js`.
+
 ## 1.13.1 (2026-12-22)
 
 Fixes for every game.

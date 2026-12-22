@@ -1,0 +1,276 @@
+// The one test command. It plays a game in a phone sized Chrome and says PASS or FAIL for each check.
+// Usage: node tests/run.js [GAME_DIR] [--only words]     GAME_DIR defaults to this repo (the demo game).
+// Exit code 0 when everything passes, 1 when anything fails. Needs playwright, and Chrome at /usr/bin/google-chrome
+// (or set CHROME). If playwright is installed globally: NODE_PATH=$(npm root -g) node tests/run.js ../Game
+const http = require('http'), fs = require('fs'), path = require('path');
+const { chromium } = require('playwright');
+const P = require('./puzzle-list.js');
+const args = process.argv.slice(2), oi = args.indexOf('--only');
+const only = oi >= 0 ? args.splice(oi, 2)[1].toLowerCase() : '';
+const dir = path.resolve(args[0] || path.join(__dirname, '..'));
+const Engine = require(path.join(dir, 'engine/engine.js'));
+const CFG = P.loadConfig(dir), SKEY = 'cat-puzzle-' + Engine.hashString(CFG.seed + '|' + CFG.title).toString(36);
+const DBL = (CFG.rules && CFG.rules.doubleTapMs) || 450;
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.jpg': 'image/jpeg' };
+const plain = (b) => b.replace(/a/g, '.');
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+function ok(cond, msg) { if (!cond) throw new Error(msg); }
+function eq(a, b, msg) { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(msg + ': expected ' + JSON.stringify(b) + ', got ' + JSON.stringify(a)); }
+const rounds = (n) => { const d = {}; for (let i = 0; i < n; i++) d[i] = { t: 60, stars: 3 }; return d; };
+const saveOf = (o) => JSON.stringify(Object.assign({ done: {}, daily: {}, bank: 0, sound: true, auto: false, patterns: false, cur: null }, o));
+
+let br, base;
+// open a game. o: save (text put in storage before the first load), extra (code added after config.js), after (code added after critters.js), reduce (Reduce Motion)
+async function open(o = {}) {
+  const ctx = await br.newContext({ viewport: { width: 402, height: 874 }, hasTouch: true, isMobile: true, reducedMotion: o.reduce ? 'reduce' : 'no-preference' });
+  const page = await ctx.newPage();
+  const errs = []; page.on('pageerror', (e) => errs.push(String(e)));
+  const add = (file, code) => ctx.route((u) => u.pathname.endsWith('/' + file), async (r) => { const res = await r.fetch(); await r.fulfill({ response: res, body: (await res.text()) + '\n' + code }); });
+  // remember every puzzle the page makes, so a check can know the answer of the one on screen
+  await add('engine.js', ';(function(){var g=Engine.generate;window.__puz=[];Engine.generate=function(n,o){if(window.__break)throw new Error("made to fail");var p=g(n,o);window.__puz.push(p);return p}})();');
+  if (o.extra) await add('config.js', o.extra);
+  if (o.after) await add('critters.js', o.after);
+  if (o.save !== undefined) await ctx.addInitScript(([k, v]) => { if (!sessionStorage.getItem('seeded')) { sessionStorage.setItem('seeded', '1'); localStorage.setItem(k, v); } }, [SKEY, o.save]);
+  if (o.init) await ctx.addInitScript(o.init);
+  await page.goto(base + '/index.html' + (o.hash || ''), { waitUntil: 'load' });
+  await wait(250);
+  const g = {
+    ctx, page, errs,
+    tap: (sel) => page.tap(sel, { force: true }),
+    save: () => page.evaluate((k) => JSON.parse(localStorage.getItem(k) || 'null'), SKEY),
+    view: () => page.evaluate(() => ({ screen: (document.querySelector('.screen.active') || {}).id, popup: [...document.querySelectorAll('.overlay.active')].map((x) => x.id).join(), title: document.querySelector('#gameTitle').textContent, cont: !document.querySelector('#btnContinue').classList.contains('hidden') })),
+    text: (sel) => page.evaluate((s) => document.querySelector(s).textContent, sel),
+    lives: () => page.evaluate(() => document.querySelectorAll('#lives > :not(.lost)').length),
+    board: () => page.evaluate(() => [...document.querySelector('#board').children].map((c) => { const h = c.innerHTML; return h.includes('class="cat"') ? 'C' : h.includes('x bad') ? 'B' : h.includes('x auto') ? 'a' : h.includes('class="x') ? 'x' : '.'; }).join('')),
+    // click squares from inside the page, so the gap between taps is exact
+    clicks: (list, gap) => page.evaluate(async ([list, gap]) => { for (let k = 0; k < list.length; k++) { if (k && gap) await new Promise((r) => setTimeout(r, gap)); const c = document.querySelector('#board').children[list[k]]; c.click(); } }, [list, gap || 0]),
+    hide: (h) => page.evaluate((h) => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => h }); document.dispatchEvent(new Event('visibilitychange')); }, h),
+    openLevels: async () => { await g.tap('#btnPlay'); await wait(120); },
+    level: async (i) => { await page.evaluate((i) => document.querySelectorAll('.lv')[i].click(), i); await page.waitForFunction(() => document.querySelector('#game').classList.contains('active') && !document.querySelector('#loading').classList.contains('active'), null, { timeout: 15000 }); await wait(80); const p = await page.evaluate(() => { const q = window.__puz[window.__puz.length - 1]; return { sol: q.sol, n: q.n }; }); g.n = p.n; g.right = p.sol.map((c, r) => r * p.n + c); g.wrong = []; for (let k = 0; k < p.n * p.n; k++) if (g.right.indexOf(k) < 0) g.wrong.push(k); return p; },
+    place: async (skip) => { const b = await g.board(); const todo = g.right.filter((i) => b[i] !== 'C'); for (const i of todo.slice(0, todo.length - (skip || 0))) { await g.clicks([i, i]); await wait(30); } }
+  };
+  return g;
+}
+
+const checks = [];
+const check = (name, fn) => checks.push([name, fn]);
+
+/* ---------- puzzles (no browser) ---------- */
+check('puzzles: no locked puzzle has changed', async () => {
+  const lock = JSON.parse(fs.readFileSync(path.join(__dirname, 'puzzles.lock.json'), 'utf8'));
+  let slow = 0, n = 0;
+  for (const seed in lock) {
+    const bad = [];
+    for (const q of lock[seed].prints.split(' ')) {
+      const [r, key, want] = q.split('.'), t = Date.now();
+      if (P.print(Engine, seed, [key].concat(lock[seed].rows[parseInt(r, 36)].split('/').map(Number))) !== want) bad.push(key);
+      slow = Math.max(slow, Date.now() - t); n++;
+    }
+    ok(!bad.length, seed + ': ' + bad.length + ' puzzles changed, first ' + bad.slice(0, 5).join(', '));
+  }
+  ok(slow < 700, 'the slowest puzzle took ' + slow + ' ms (limit 700)');
+  return n + ' puzzles, slowest ' + slow + ' ms';
+});
+check('puzzles: one answer each, solvable by logic, not harder than asked', async () => {
+  const list = P.puzzleList(CFG).filter((x, i) => i < 100 || i % 9 === 0);
+  for (const x of list) {
+    const p = P.make(Engine, CFG.seed, x);
+    eq(Engine.solveCount(p.n, p.reg, false, 2).count, 1, x[0] + ' answers');
+    ok(p.tier >= 1 && p.tier <= x[3], x[0] + ' has difficulty ' + p.tier + ', asked for at most ' + x[3]);
+  }
+  return list.length + ' puzzles';
+});
+
+/* ---------- basics ---------- */
+check('basics: every screen opens with no script error', async () => {
+  const g = await open();
+  const v = fs.readFileSync(path.join(dir, fs.existsSync(path.join(dir, 'engine/VERSION')) ? 'engine/VERSION' : 'VERSION'), 'utf8').trim();
+  eq(await g.page.evaluate(() => document.documentElement.getAttribute('data-engine')), v, 'engine version on the page');
+  for (const [b, id] of [['#btnHelpHome', 'ovHelp'], ['#btnSettingsHome', 'ovSettings']]) {
+    await g.tap(b); eq((await g.view()).popup, id, b); await g.tap(id === 'ovHelp' ? '#helpOk' : '#setOk'); await wait(60);
+  }
+  await g.tap('#btnAboutHome'); eq((await g.view()).screen, 'about', 'About'); await g.tap('#aboutBack');
+  await g.openLevels(); eq((await g.view()).screen, 'levels', 'Levels');
+  await g.level(0); eq((await g.view()).screen, 'game', 'game');
+  eq(g.errs, [], 'script errors');
+});
+check('taps: one tap marks, a second takes it off, a double tap guesses', async () => {
+  const g = await open(); await g.openLevels(); await g.level(0);
+  const b0 = await g.board(), [w1, w2, w3, w4] = g.wrong.filter((i) => b0[i] === '.'), L = await g.lives(), at = async (i) => (await g.board())[i];
+  await g.clicks([w1]); eq(await at(w1), 'x', 'one tap'); await wait(DBL + 60);
+  await g.clicks([w1]); eq(await at(w1), '.', 'tapping an old X'); await wait(DBL + 60);
+  await g.clicks([w2, w2], 40); eq(await at(w2), 'B', 'fast double tap on a wrong square'); eq(await g.lives(), L - 1, 'lives');
+  await g.clicks([w3]); await wait(DBL + 60); await g.clicks([w3, w3], 40); eq(await at(w3), 'B', 'double tap on an old X');
+  const r = g.right.find((i) => b0[i] === '.');
+  await g.clicks([r, r], Math.round(DBL * 0.8)); eq(await at(r), 'C', 'slow double tap on a right square');
+  eq(await at(w4), '.', 'a square nobody touched'); eq(g.errs, [], 'script errors');
+});
+check('stars: 3 clean, 2 with a slip, 1 with a slip and a hint', async () => {
+  const out = [];
+  for (const mode of [0, 1, 2]) {
+    const g = await open(); await g.openLevels(); await g.level(0); const b = await g.board();
+    if (mode) { const w = g.wrong.find((i) => b[i] === '.'); await g.clicks([w, w]); await wait(60); }
+    if (mode === 2) { await g.tap('#btnHint'); await wait(60); }
+    await g.place(); await g.page.waitForSelector('#ovWin.active', { timeout: 5000 });
+    out.push(await g.page.evaluate(() => document.querySelectorAll('#winSheet .st:not(.off)').length)); eq(g.errs, [], 'script errors'); await g.ctx.close();
+  }
+  eq(out, [3, 2, 1], 'stars');
+});
+check('win: the popup opens and Next goes to the next level', async () => {
+  const g = await open(); await g.openLevels(); await g.level(0); await g.place();
+  await g.page.waitForSelector('#ovWin.active', { timeout: 5000 }); await g.page.evaluate(() => document.querySelector('#winNext').click()); await wait(700);
+  const v = await g.view(); eq([v.screen, v.popup], ['game', ''], 'after Next'); eq((await g.save()).cur.idx, 1, 'level index'); eq(Object.keys((await g.save()).done), ['0'], 'levels done');
+});
+check('swipe: marks the squares it crosses, one undo takes them all off', async () => {
+  const g = await open({ save: saveOf({ done: rounds(8) }) }); await g.openLevels(); await g.level(5); const b0 = await g.board();
+  const cdp = await g.ctx.newCDPSession(g.page), q = await g.page.evaluate(() => { const r = document.querySelector('#board').getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width }; });
+  const cs = q.w / g.n, row = [...Array(g.n).keys()].find((r) => b0.slice(r * g.n, r * g.n + 3) === '...'), y = q.y + (row + .5) * cs, T = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts });
+  await T('touchStart', [{ x: q.x + cs * .5, y, id: 1 }]); for (let k = 1; k <= 6; k++) await T('touchMove', [{ x: q.x + cs * (.5 + 2 * k / 6), y, id: 1 }]); await T('touchEnd', []); await wait(80);
+  eq((await g.board()).slice(row * g.n, row * g.n + 3), 'xxx', 'swiped squares'); eq((await g.save()).cur.cells.filter((x) => x === 1).length, 3, 'saved marks');
+  await g.page.evaluate(() => document.querySelector('#btnUndo').click()); await wait(60); eq(await g.board(), b0, 'after undo');   // clicked from inside: Chrome swallows a tap that comes right after a fast swipe
+});
+
+/* ---------- saved progress ---------- */
+check('save: a game in progress survives opening the app and leaving again', async () => {
+  const g = await open(); await g.openLevels(); await g.level(0); await g.place(2); const b = await g.board();
+  await g.page.reload(); await wait(250); ok((await g.view()).cont, 'Continue missing after the first reopen');
+  await g.page.reload(); await wait(250); ok((await g.view()).cont, 'Continue missing after only looking at the home screen');
+  await g.hide(true); await g.hide(false); ok((await g.save()).cur, 'erased by switching apps');
+  await g.tap('#btnContinue'); await wait(500); eq((await g.view()).screen, 'game', 'Continue'); eq(await g.board(), b, 'the board');
+});
+check('save: a board saved by an older version still opens', async () => {
+  const g = await open(); await g.openLevels(); await g.level(0); await g.place(2); const b = await g.board(), cur = (await g.save()).cur; delete cur.pz; await g.ctx.close();
+  const h = await open({ save: saveOf({ cur }) }); await h.tap('#btnContinue'); await wait(500); eq(plain(await h.board()), plain(b), 'the board');
+});
+check('save: a damaged save falls back to the backup and is kept', async () => {
+  const g = await open({ save: saveOf({ done: rounds(40) }) }); await g.openLevels(); await g.level(2);
+  const bad = await g.page.evaluate((k) => { const v = localStorage.getItem(k).slice(0, -30); localStorage.setItem(k, v); Storage.prototype.setItem = function () {}; return v; }, SKEY);
+  await g.page.reload(); await wait(250); await g.openLevels(); await g.level(3);
+  eq(Object.keys((await g.save()).done).length, 40, 'levels done'); eq(await g.page.evaluate((k) => localStorage.getItem(k + '-bad'), SKEY), bad, 'the damaged copy');
+});
+check('save: missing or odd pieces are repaired', async () => {
+  for (const s of ['{"done":null,"daily":null}', '{"done":{"0":{"t":5,"stars":3},"1":7,"x":{}},"daily":[],"bank":"2","cur":{"kind":"level"}}', '[]', '7']) {
+    const g = await open({ save: s }); await g.openLevels(); eq((await g.view()).screen, 'levels', 'Levels with save ' + s); await g.level(0); eq((await g.view()).screen, 'game', 'game with save ' + s); eq(g.errs, [], 'script errors with save ' + s); await g.ctx.close();
+  }
+});
+check('save: a board from another puzzle is not used', async () => {
+  const g0 = await open(); await g0.openLevels(); await g0.level(0); const cells = new Array(g0.n * g0.n).fill(0); g0.wrong.slice(0, 2).forEach((i) => { cells[i] = 2; }); const fresh = await g0.board(); await g0.ctx.close();
+  const g = await open({ save: saveOf({ cur: { kind: 'level', idx: 0, cells, lives: 3, hints: 1, hintsUsed: 0, mistakes: 0, elapsed: 5, credit: {}, ollie: -1 } }) });
+  await g.tap('#btnContinue'); await wait(500); eq(plain(await g.board()), plain(fresh), 'the board');
+});
+check('save: full storage is cleared of old puzzles, or the player is told', async () => {
+  const fill = (g, key) => g.page.evaluate((key) => { for (const size of [200000, 5000, 100, 1]) { try { for (let i = 0; ; i++) localStorage.setItem(key + size + 'n' + i, 'x'.repeat(size)); } catch (e) { } } }, key);
+  const g = await open(); await fill(g, 'cat-puzzle-other-p-'); await g.openLevels(); await g.level(0); await g.place(); await wait(200);
+  eq(Object.keys(((await g.save()) || { done: {} }).done), ['0'], 'level saved with storage full of old puzzles'); await g.ctx.close();
+  const h = await open(); await h.page.evaluate(() => localStorage.clear()); await fill(h, 'something-else-'); await h.openLevels(); await h.level(0); await wait(100);
+  ok(await h.page.evaluate(() => { const t = document.querySelector('#toast'); return !!t && t.classList.contains('on') && t.textContent.length > 10; }), 'no message when saving is impossible'); eq(h.errs, [], 'script errors');
+});
+check('save: puzzles stored by older versions are cleared out', async () => {
+  const g = await open({ init: '(function(){for(var i=0;i<5;i++)localStorage.setItem(' + JSON.stringify(SKEY) + '+"-p-"+i,"{}")})()' });
+  await g.openLevels(); await g.level(0); eq(await g.page.evaluate(() => Object.keys(localStorage).filter((k) => k.indexOf('-p-') > 0).length), 0, 'stored puzzles');
+});
+check('save: Reset progress clears levels, dailies, banked hints and the backup', async () => {
+  const g = await open({ save: saveOf({ done: rounds(8), daily: { '2026-12-21': { t: 5, stars: 3 } }, bank: 2, said: { a: 4 }, sound: false }) });
+  await g.tap('#btnSettingsHome'); await g.tap('#tgReset'); await g.tap('#tgReset'); await wait(80); const s = await g.save();
+  eq([s.done, s.daily, s.bank, s.said, s.cur, s.sound], [{}, {}, 0, undefined, null, false], 'the save');
+  await g.page.evaluate((k) => localStorage.removeItem(k), SKEY); await g.page.reload(); await wait(200); await g.openLevels();
+  eq(await g.page.evaluate(() => document.querySelectorAll('.lv:not(.locked)').length), 1, 'open levels when only the backup is left');
+});
+
+check('save: a save code brings progress to an empty copy', async () => {
+  const g = await open({ save: saveOf({ done: rounds(12), bank: 1 }) }); await g.tap('#btnSettingsHome'); await g.tap('#tgCode'); const code = await g.page.evaluate(() => document.querySelector('#codeOut').value); await g.ctx.close();
+  const h = await open(); await h.tap('#btnSettingsHome'); await h.tap('#tgCode');
+  const load = async (t) => { await h.page.evaluate((t) => { document.querySelector('#codeIn').value = t; document.querySelector('#codeLoad').click(); }, t); await wait(60); };
+  await load(code.slice(0, -9)); ok(/not from this game|missing/.test(await h.text('#codeMsg')), 'a cut off code was taken');
+  await load(code); await h.page.evaluate(() => document.querySelector('#codeLoad').click()); await wait(700); const s = await h.save(); eq([Object.keys(s.done).length, s.bank], [12, 1], 'progress after loading');
+});
+check('update: an installed copy reloads itself for a newer build, once, and keeps its save', async () => {
+  const g = await open({ save: saveOf({ done: rounds(5) }) }); let loads = 0; g.page.on('load', () => loads++);
+  await g.ctx.route((u) => u.search.indexOf('fresh=') >= 0, async (r) => { const res = await r.fetch(); await r.fulfill({ response: res, body: (await res.text()).replace(/(\bbuild\s*:\s*["'])[^"']+/, '$1v99999') }); });
+  await g.openLevels(); await g.hide(true); await g.hide(false); await wait(500); eq(loads, 0, 'reloads while not on the home screen');
+  await g.tap('#levelsBack'); await wait(1500); eq([loads, new URL(g.page.url()).search], [1, '?u=v99999'], 'reloads and address'); eq(Object.keys((await g.save()).done).length, 5, 'levels done');
+});
+
+/* ---------- things that broke the game ---------- */
+check('Reduce Motion: the board stays on screen', async () => {
+  const g = await open({ reduce: true }); await g.openLevels(); await g.level(0); const b = await g.board(), h = () => g.page.evaluate(() => Math.round(document.querySelector('#board').getBoundingClientRect().height)), h0 = await h();
+  const r = g.right.find((i) => b[i] === '.'), w = g.wrong.find((i) => b[i] === '.');
+  await g.clicks([r, r]); await wait(200); eq(await h(), h0, 'board height after a critter'); await g.clicks([w, w]); await wait(200); eq(await h(), h0, 'board height after a wrong guess');
+});
+check('popups: a win or lose popup never lands on another level', async () => {
+  const g = await open({ save: saveOf({ done: rounds(8) }) }); await g.openLevels(); await g.level(0); await g.place(); await g.tap('#gameBack'); await wait(60); await g.level(5); await wait(2600);
+  eq([(await g.view()).popup, (await g.save()).cur.idx], ['', 5], 'after leaving a won level'); await g.ctx.close();
+  const h = await open({ save: saveOf({ done: rounds(8) }) }); await h.openLevels(); await h.level(0); const b = await h.board(), n = await h.lives();
+  for (const i of h.wrong.filter((i) => b[i] === '.').slice(0, n)) await h.clicks([i, i]);
+  await h.page.evaluate(() => document.querySelector('#gameBack').click()); await h.level(5); await wait(700); eq((await h.view()).popup, '', 'after leaving a lost level'); await h.ctx.close();
+  const k = await open(); await k.openLevels(); await k.level(0); const kb = await k.board();
+  for (const i of k.wrong.filter((i) => kb[i] === '.').slice(0, n)) await k.clicks([i, i]);
+  await wait(600); eq((await k.view()).popup, 'ovLose', 'losing normally'); await k.tap('#loseRetry'); await wait(400); eq([(await k.view()).popup, await k.board()], ['', kb], 'Try again');
+});
+check('errors: the loading screen never sticks', async () => {
+  const g = await open(); await g.openLevels(); await g.page.evaluate(() => { window.__break = true; document.querySelector('.lv').click(); }); await wait(600);
+  ok(/open/i.test(await g.text('#loadingText')), 'no message'); await wait(2300);
+  let v = await g.view(); eq([v.screen, v.popup], ['levels', ''], 'after a puzzle fails');
+  await g.page.evaluate(() => { window.__break = false; }); await g.level(0); v = await g.view(); eq([v.screen, v.popup], ['game', ''], 'trying again'); eq(g.errs, [], 'script errors');
+});
+check('errors: a broken drawing does not stop the game', async () => {
+  const g = await open({ after: ';Object.keys(CRITTERS.art).forEach(function(k,i){if(i%2===0)CRITTERS.art[k]=function(){throw new Error("bad art")}});' });
+  await g.openLevels(); await g.level(0); await g.place(); await g.page.waitForSelector('#ovWin.active', { timeout: 5000 }); eq(g.errs, [], 'script errors');
+});
+check('fingers: a thumb resting on the board does not smear marks', async () => {
+  const g = await open({ save: saveOf({ done: rounds(20) }) }); await g.openLevels(); await g.level(10); const n = g.n, cdp = await g.ctx.newCDPSession(g.page);
+  const q = await g.page.evaluate(() => { const r = document.querySelector('#board').getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width }; }), cs = q.w / n, at = (r, c) => ({ x: q.x + (c + .5) * cs, y: q.y + (r + .5) * cs });
+  const T = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts }), th = at(n - 1, 0), a = at(0, n - 3);
+  await T('touchStart', [{ ...th, id: 1 }]); await wait(30); await T('touchStart', [{ ...th, id: 1 }, { ...a, id: 2 }]);
+  for (let k = 1; k <= 6; k++) await T('touchMove', [{ x: th.x + (k % 2 ? 2 : -2), y: th.y, id: 1 }, { x: a.x + cs * 2 * k / 6, y: a.y, id: 2 }]);
+  await T('touchEnd', []); await wait(100); const b = await g.board(); eq([b.slice(n - 3, n), b.replace(/[^x]/g, '').length], ['xxx', 3], 'marks'); eq((await g.save()).cur.cells.filter((x) => x === 1).length, 3, 'saved marks');
+  // the board still takes a normal tap afterwards
+  const w = g.wrong.find((i) => b[i] === '.' && i > n); await g.page.tap(`#board > :nth-child(${w + 1})`, { force: true }); await wait(60); eq((await g.board())[w], 'x', 'a tap after the swipe');
+});
+check('fingers: a swipe whose end is never reported does not block the board', async () => {
+  const g = await open({ save: saveOf({ done: rounds(20) }) }); await g.openLevels(); await g.level(10); const n = g.n;
+  const swipe = (row, id, end) => g.page.evaluate(([row, id, end, n]) => { const b = document.querySelector('#board'), r = b.getBoundingClientRect(), cs = r.width / n, ev = (t, c) => b.dispatchEvent(new PointerEvent(t, { pointerId: id, isPrimary: true, bubbles: true, cancelable: true, clientX: r.left + (c + .5) * cs, clientY: r.top + (row + .5) * cs })); ev('pointerdown', 0); ev('pointermove', 1); ev('pointermove', 2); if (end) ev('pointerup', 2); }, [row, id, end, n]);
+  await swipe(0, 11, false); await swipe(2, 12, true); await wait(50); eq((await g.board()).slice(2 * n, 2 * n + 3), 'xxx', 'the next swipe'); eq((await g.save()).cur.cells.filter((x) => x === 1).length, 6, 'saved marks');
+});
+check('undo: tap, undo, tap is a mark, not a guess', async () => {
+  const g = await open(); await g.openLevels(); await g.level(0); const b = await g.board(), w = g.wrong.find((i) => b[i] === '.'), L = await g.lives();
+  await g.page.evaluate((w) => { const c = () => document.querySelector('#board').children[w].click(); c(); document.querySelector('#btnUndo').click(); c(); }, w); await wait(60); eq([(await g.board())[w], await g.lives()], ['x', L], 'square and lives');
+});
+check('home: a new day shows when the app comes back', async () => {
+  const g = await open({ save: saveOf({ daily: { '2026-12-24': { t: 9, stars: 3 } } }), init: '(function(){var D=Date,t=new D("2026-12-24T23:58:00").getTime();window.__at=function(s){t=new D(s).getTime()};window.Date=class extends D{constructor(...a){if(a.length)super(...a);else super(t)}static now(){return t}}})()' });
+  ok(/✓/.test(await g.text('#btnDaily')), 'no check mark on the day it was solved'); await g.page.evaluate(() => window.__at('2026-12-25T09:00:00')); await g.hide(true); await g.hide(false); ok(!/✓/.test(await g.text('#btnDaily')), 'still shows yesterday as done');
+});
+check('milestones: Play on goes to the first level not beaten and keeps its board', async () => {
+  const every = (CFG.finale && CFG.finale.every) || 100, at = every * 2 + 5;
+  const g = await open({ save: saveOf({ done: rounds(at) }) }); await g.openLevels(); await g.level(at); const w = g.wrong[0]; await g.clicks([w]); const b = await g.board();
+  await g.tap('#gameBack'); await wait(80); await g.page.evaluate(() => document.querySelector('#btnFinale').click()); await wait(100); eq((await g.view()).screen, 'finale', 'milestone button');
+  await g.page.evaluate(() => document.querySelector('#finaleBack').click()); await wait(900); eq([(await g.save()).cur.idx, await g.board()], [at, b], 'level and board');
+});
+check('settings in config.js: autoMarks, hints and finale.every are followed', async () => {
+  for (const on of [true, false]) { const g = await open({ extra: `;CONFIG.rules.autoMarks=${on};` }); await g.tap('#btnSettingsHome'); eq(await g.text('#tgAssist'), on ? 'On' : 'Off', 'Auto mark on a fresh start with autoMarks ' + on); await g.ctx.close(); }
+  const p = await open({ extra: ';CONFIG.rules.autoMarks=true;', save: saveOf({ auto: false }) }); await p.tap('#btnSettingsHome'); eq(await p.text('#tgAssist'), 'Off', "the player's own choice"); await p.ctx.close();
+  const h = await open({ extra: ';CONFIG.rules.hints=0;' }); await h.openLevels(); await h.level(0); eq(await h.text('#hintBadge'), '0', 'hints with hints: 0'); await h.ctx.close();
+  const shown = async (every, done) => { const g = await open({ extra: `;CONFIG.finale=Object.assign({},CONFIG.finale,{every:${every}});CONFIG.milestones=[];`, save: saveOf({ done: rounds(done) }) }); await g.openLevels(); const r = await g.page.evaluate(() => { const b = document.querySelector('#btnFinale'); return b.classList.contains('hidden') ? 0 : +b.dataset.n; }); await g.ctx.close(); return r; };
+  eq([await shown(0, 120), await shown(20, 45), await shown(100, 120), await shown(100, 99)], [0, 40, 100, 0], 'milestone button');
+});
+
+(async () => {
+  const srv = http.createServer((q, r) => {
+    const f = path.join(dir, decodeURIComponent(q.url.split('?')[0]));
+    if (f.indexOf(dir) !== 0 || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { r.writeHead(404); r.end(); return; }
+    r.writeHead(200, { 'Content-Type': TYPES[path.extname(f)] || 'application/octet-stream', 'Cache-Control': 'no-store' }); fs.createReadStream(f).pipe(r);
+  });
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r)); base = 'http://127.0.0.1:' + srv.address().port;
+  br = await chromium.launch({ executablePath: process.env.CHROME || '/usr/bin/google-chrome', args: ['--no-sandbox'] });
+  const list = checks.filter((c) => c[0].toLowerCase().indexOf(only) >= 0); let failed = 0;
+  console.log((CFG.title || dir) + ' ' + (CFG.build || '') + ', ' + list.length + ' checks');
+  for (const [name, fn] of list) {
+    let note = '', err = null;
+    try { note = await Promise.race([fn(), wait(90000).then(() => { throw new Error('took too long'); })]); } catch (e) { err = String((e && e.message) || e).split('\n')[0]; }
+    for (const c of br.contexts()) await c.close().catch(() => {});
+    if (err) failed++;
+    console.log((err ? 'FAIL  ' : 'PASS  ') + name + (err ? '\n        ' + err : note ? ' (' + note + ')' : ''));
+  }
+  console.log(failed ? failed + ' of ' + list.length + ' FAILED' : 'All ' + list.length + ' passed');
+  await br.close(); srv.close(); process.exit(failed ? 1 : 0);
+})();

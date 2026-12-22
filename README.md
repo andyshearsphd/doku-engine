@@ -4,7 +4,7 @@ A reusable engine for "one critter per row, column and colored region" logic puz
 
 It is plain HTML, CSS and JavaScript with no build step, made for phones (portrait, saved to the iPhone Home Screen) and hosted on GitHub Pages.
 
-**Current version: see `VERSION`** (1.10.0 when this was written; `CHANGELOG.md` lists every release). The first game built on it is [Ruedoku](https://github.com/andyshearsphd/Ruedoku).
+**Current version: see `VERSION`** (`CHANGELOG.md` lists every release). The first game built on it is [Ruedoku](https://github.com/andyshearsphd/Ruedoku).
 
 Working on the engine itself? Read `CLAUDE.md` and `ARCHITECTURE.md` first. They hold the code map, the saved data format and the change rules.
 
@@ -84,8 +84,8 @@ The table shows the engine version each game actually has in its `engine/VERSION
 
 | Game | Repo | Engine version |
 | --- | --- | --- |
-| Ruedoku | [andyshearsphd/Ruedoku](https://github.com/andyshearsphd/Ruedoku) | 1.13.1 |
-| Boobadoku | [andyshearsphd/Boobadoku](https://github.com/andyshearsphd/Boobadoku) | 1.13.1 |
+| Ruedoku | [andyshearsphd/Ruedoku](https://github.com/andyshearsphd/Ruedoku) | 1.13.2 |
+| Boobadoku | [andyshearsphd/Boobadoku](https://github.com/andyshearsphd/Boobadoku) | 1.13.2 |
 
 ## Layout
 
@@ -106,19 +106,32 @@ CHANGELOG.md      release notes
 ROADMAP.md        longer term upgrade ideas, not started
 VERSION           the current engine version
 tools/            new-game.sh, sync.sh, stamp.sh
-tests/screens.js  screenshot run for regression checks
-tests/taps.js     double tap timing checks
-tests/stars.js     win title by star count
+tests/run.js      the test command: plays a game and says pass or fail
+tests/puzzles.lock.json  fingerprints of the shipped games' puzzles
+tests/make-lock.js, puzzle-list.js  make and read that lock
+tests/screens.js  screenshots, and comparing two sets of them
 tests/wrap.js     orphan check for speech text
 ```
 
 ## Testing
 
-`tests/screens.js` walks a game through home, About, Help, Settings, Levels, a played level, win, lose, cameos, the rare critter and the milestone screens, and saves a screenshot of each. Run it against two builds and compare the images to prove a change did not alter how a game looks.
+```sh
+node tests/run.js ../my-game
+```
+
+That plays the game in a phone sized Chrome and prints PASS or FAIL for each check: puzzles, taps, swipes, stars, saving, popups, self update and more. It ends with an error code if anything fails. Leave out the folder to test the demo game here, or add `--only save` to run the checks with "save" in their name. It needs [Playwright](https://playwright.dev) and Chrome (set `CHROME` if it is not at `/usr/bin/google-chrome`).
+
+The first check compares the shipped games' puzzles with `tests/puzzles.lock.json`. If it fails, players' levels have changed: fix the engine, not the lock. To add a new game to the lock: `node tests/make-lock.js ../Ruedoku ../Boobadoku ../NewGame`.
+
+To see whether a change altered how a game looks, take pictures before and after and compare them:
 
 ```sh
-node tests/screens.js http://localhost:8000 out/new
+node tests/screens.js ../my-game out/old      # before the change
+node tests/screens.js ../my-game out/new      # after
+node tests/screens.js --compare out/old out/new
 ```
+
+`tests/wrap.js` counts awkward line breaks in the speech text. Sound cannot be tested this way; listen on a phone.
 
 ## Test hashes
 
