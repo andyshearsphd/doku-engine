@@ -342,21 +342,50 @@ function nextLine(c) {
   return c.lines[seededShuffle(order, 'line|' + key + '|' + Math.floor(at / n))[at % n]];
 }
 function critterSpeaker(c) {
-  return { name: c.name, t: nextLine(c), voice: c.art, isRue: false, face: function () { return catHtml(c); } };
+  /* talkArt: a second drawing used while this critter is talking */
+  return { name: c.name, t: nextLine(c), voice: c.art, isRue: !!(C.host && c.name === C.host.name), face: function () { return c.talkArt && hasArt(c.talkArt) ? art(c.talkArt, true) : catHtml(c); } };
 }
-/* the critter just placed says one of its lines in the game (casting.placeChance, 1 = always) */
-function placeSay(i) {
-  if (!hostOn) return false;
-  var n = G.puz.n, c = catForRegion(G.puz.reg[Math.floor(i / n)][i % n]);
-  if (!c.lines || !c.lines.length || Math.random() > (C.casting.placeChance == null ? 1 : C.casting.placeChance)) return false;
-  clearTimeout(banterT); showSay(critterSpeaker(c), 'place', 'ok');
+/* the critter just placed says one of its lines in the game (casting.placeChance, 1 = always).
+   casting.everyoneSpeaks: "always" critters with lines always say one when placed. A guest that stays quiet (placeChance)
+   leaves the words to the hosts and is owed a turn: a miss, maybe a mark, or else the win screen. */
+function sayCritter(c, mood) {
+  if (G.owed) delete G.owed[C.cats.indexOf(c)];
+  clearTimeout(banterT); showSay(critterSpeaker(c), 'place', mood || 'ok');
   G.hold = Date.now() + 4000; /* small talk waits so the line can be read */
   return true;
+}
+function placeSay(i, starter) {
+  if (!hostOn) return false;
+  var n = G.puz.n, c = catForRegion(G.puz.reg[Math.floor(i / n)][i % n]), all = C.casting.enabled && C.casting.everyoneSpeaks;
+  if (!c.lines || !c.lines.length) return false;
+  if (all && (c.tier === 'always' || starter)) return !(starter && c.tier === 'always') && sayCritter(c);
+  var quiet = Math.random() > (C.casting.placeChance == null ? 1 : C.casting.placeChance);
+  if (!all) return !quiet && sayCritter(c);
+  var last = Array.prototype.filter.call(G.cells, function (v) { return v === 2; }).length === n;   /* the win popup is about to cover the bubble */
+  if (!quiet && !last) return sayCritter(c);
+  (G.owed = G.owed || {})[C.cats.indexOf(c)] = 1;
+  if (!last) say('place', 'ok');
+  return true;
+}
+/* a mark may hand an owed guest the bubble, but only once it is clear the tap was not the first half of a double tap */
+function owedOnMark(i) {
+  var game = G;
+  if (!game.owed || Math.random() >= .5) return;
+  setTimeout(function () {
+    if (G === game && current === 'game' && !G.over && G.cells[i] === 1 && Date.now() >= (G.hold || 0) && owedSay('ok')) saveCur();
+  }, (C.rules.doubleTapMs || 450) + 80);
+}
+/* a guest still owed a turn takes it now */
+function owedSay(mood) {
+  var k = G && G.owed ? Object.keys(G.owed)[0] : undefined;
+  return k !== undefined && hostOn && !!C.cats[k] && sayCritter(C.cats[k], mood);
 }
 /* a critter that was on the board from the start says hi once the host has had a word */
 function starterSay(i) {
   var game = G;
-  setTimeout(function () { if (G === game && current === 'game' && !G.over && !G.hold) placeSay(i); }, 2600);
+  /* a guest who was already on the board is owed a turn until it has spoken */
+  if (C.casting.enabled && C.casting.everyoneSpeaks) { var c = catForRegion(G.puz.reg[Math.floor(i / G.puz.n)][i % G.puz.n]); if (c.tier !== 'always' && c.lines && c.lines.length) (G.owed = G.owed || {})[C.cats.indexOf(c)] = 1; }
+  setTimeout(function () { if (G === game && current === 'game' && !G.over && !G.hold) placeSay(i, true); }, 2600);
 }
 /* the end of a round: now and then someone from this board takes the bubble. winLines are only heard here. */
 function castWin() {
@@ -855,7 +884,7 @@ function newGame(kind, id, puz, title, restore) {
   if (restore && restore.cells && restore.cells.length === cells.length) {
     for (var i = 0; i < cells.length; i++) cells[i] = restore.cells[i];
     G.lives = restore.lives; G.hints = restoredHints(restore.hints); G.hintsUsed = restore.hintsUsed || 0;
-    G.mistakes = restore.mistakes || 0; G.elapsed = restore.elapsed || 0; G.credit = restore.credit || {}; G.ollie = restore.ollie == null ? -1 : restore.ollie;
+    G.owed = restore.owed || null; G.mistakes = restore.mistakes || 0; G.elapsed = restore.elapsed || 0; G.credit = restore.credit || {}; G.ollie = restore.ollie == null ? -1 : restore.ollie;
     for (var ci = 0; ci < cells.length; ci++) if (cells[ci] === 2) G.credit[ci] = 1;
   }
   if (!restore) {
@@ -895,7 +924,7 @@ function saveCur() {
   if (!G) return;   /* nothing loaded yet: leave the saved game alone */
   if (G.over) { setSlot(G.kind, null); persist(); return; }
   setSlot(G.kind, { pz: G.pz, kind: G.kind, idx: G.kind === 'level' ? G.id : undefined, date: G.kind === 'daily' ? G.id : undefined,
-    cells: Array.prototype.slice.call(G.cells), lives: G.lives, hints: G.hints, hintsUsed: G.hintsUsed, mistakes: G.mistakes, elapsed: elapsed(), credit: G.credit, ollie: G.ollie });
+    cells: Array.prototype.slice.call(G.cells), lives: G.lives, hints: G.hints, hintsUsed: G.hintsUsed, mistakes: G.mistakes, elapsed: elapsed(), credit: G.credit, ollie: G.ollie, owed: G.owed });
   persist();
 }
 
@@ -1055,7 +1084,11 @@ function setState(i, v) {
   snapshot();
   var was = G.cells[i];
   G.cells[i] = v; paintCell(i); recomputeAuto();
-  if (v === 1) { sfx.mark(); say('mark', 'ok', 0.12); }
+  if (v === 1) {
+    sfx.mark();
+    say('mark', 'ok', 0.12);
+    owedOnMark(i);
+  }
   else if (was === 1 && v === 0) sfx.unmark();
   saveCur();
 }
@@ -1083,12 +1116,13 @@ function tryCat(i, free) {
     if (free) anim(i, 'flash');
     saveCur();
     if (first && !placeSay(i) && !free) say('place', 'ok', 0.4);
+    if (first && G.owed) saveCur();
     if (ollieNow) ollieSay();
     checkWin();
   } else {
     G.cells[i] = 4; (G.wrong = G.wrong || []).push(i); paintCell(i); anim(i, 'shake'); sfx.bad(true); frameFx('shakeb');
     G.mistakes++; G.combo = 0; updateHintct(); recomputeAuto();
-    if (!(C.rules.lives === 1 || (C.rules.lives > 0 && G.lives <= 1)) && gagSay()) { /* the gag has the bubble */ } else say('wrong', 'bad');
+    if (!(C.rules.lives === 1 || (C.rules.lives > 0 && G.lives <= 1)) && gagSay()) { /* the gag has the bubble */ } else if (!owedSay('bad')) say('wrong', 'bad');
     if (C.rules.lives > 0) { G.lives--; updateStatus(); if (G.lives <= 0) { lose(); return; } }
     saveCur();
   }
@@ -1138,9 +1172,17 @@ function win() {
   var h = '<h2>' + esc(wt) + '</h2><div class="stars">' + starsH + '</div>';
   if (img) h += '<img class="winpic" src="' + esc(img) + '" alt="">';
   if (msg) h += '<p>' + swrap(msg) + '</p>';
+  var owedH = '';
   if (hostOn) {
     var spk = rareSpeaker('win') || eggRoll() || castWin() || speak('win'); winWho = spk && (spk.voice || spk.name);
     if (spk) h += polaroid(spk.face(), spk.name) + '<div class="bubble up">' + swrap(spk.t) + '</div>';
+    /* everyoneSpeaks: whoever never got a turn says it here, under the buttons so Next stays in reach */
+    Object.keys(G.owed || {}).forEach(function (k) {
+      var c = C.cats[k]; if (!c || (spk && spk.voice === c.art && spk.name === c.name)) return;
+      var sp = critterSpeaker(c);
+      owedH += '<div class="owed"><div class="face">' + sp.face() + '</div><div class="say">' + whoTag(sp) + swrap(sp.t) + '</div></div>';
+    });
+    G.owed = null;
   } else {
     h += '<div class="catpic">' + catHtml(cat) + '</div><p class="meta">' + esc(C.text.celebrate.replace('{name}', cat.name)) + (cat.line ? '<br>' + esc(cat.line) : '') + '</p>';
   }
@@ -1149,7 +1191,7 @@ function win() {
   } else {
     h += '<button class="btn" id="winHome">OK</button>';
   }
-  $('#winSheet').innerHTML = h;
+  $('#winSheet').innerHTML = h + owedH;
   sfx.win(); cannons(); screenFlash(); frameFx('pulse');
   var game = G;
   setTimeout(function () {

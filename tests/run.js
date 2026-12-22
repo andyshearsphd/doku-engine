@@ -286,6 +286,17 @@ check('settings in config.js: autoMarks, hints and finale.every are followed', a
   eq([await shown(0, 120), await shown(20, 45), await shown(100, 120), await shown(100, 99)], [0, 40, 100, 0], 'milestone button');
 });
 
+check('casting: everyoneSpeaks gives hosts a say and every quiet guest a turn', async () => {
+  if (fs.readFileSync(path.join(dir, 'engine/doku.js'), 'utf8').indexOf('everyoneSpeaks') < 0) return 'skipped: this game is on an engine without it';
+  const extra = ';CONFIG.casting=Object.assign({},CONFIG.casting,{enabled:true,everyoneSpeaks:true,placeChance:0,winChance:0,mix:{}});CONFIG.cats=[1,2,3,4,5,6,7,8,9,10,11,12].map(function(i){return{name:"G"+i,art:"g"+i,lines:["guest "+i]}});CONFIG.rules.lives=0;';
+  const g = await open({ extra }); await g.openLevels(); await g.level(0);
+  await g.clicks([g.right[0], g.right[0]]); await wait(60); ok((await g.text('#hostSay')).indexOf('guest ') !== 0, 'a quiet guest spoke anyway');
+  await g.clicks([g.wrong[1], g.wrong[1]]); await wait(60); ok((await g.text('#hostSay')).indexOf('guest ') === 0, 'the quiet guest did not take the miss');
+  await g.place(0); await wait(1800);
+  eq(await g.page.evaluate(() => document.querySelectorAll('#winSheet .owed').length), g.n - 1, 'guests on the win screen');
+  eq(g.errs, [], 'script errors');
+});
+
 (async () => {
   const srv = http.createServer((q, r) => {
     const f = path.join(dir, decodeURIComponent(q.url.split('?')[0]));

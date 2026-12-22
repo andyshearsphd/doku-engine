@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.16.0 (2026-12-22)
+
+- New `casting.everyoneSpeaks` (off unless a game sets it): critters in the "always" tier with lines always say one when placed. A guest kept quiet by `casting.placeChance` leaves the hosts to speak, then takes a later miss or mark, or the win screen. A cast entry can also set `talkArt`, a second drawing used while it talks.
+
 ## 1.15.0 (2026-12-22)
 
 - New `theme.bubbleOpacity` (default 1, so nothing changes unless a game sets it): the host's speech bubble during a puzzle can be see-through. Only the background fades, not the words.

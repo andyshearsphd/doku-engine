@@ -162,6 +162,9 @@ button { font-family: inherit; font-weight: 800; color: inherit; border: 0; back
 .sheet ul { text-align: left; padding-left: 22px; font-size: 17px; line-height: 1.45; margin: 8px 0 14px; }
 .sheet .catpic { width: 100px; height: 100px; margin: 6px auto; }
 .sheet .catpic svg { width: 100%; height: 100%; overflow: visible; }
+.owed { display: flex; align-items: center; gap: 10px; margin: 10px 0; text-align: left; font-size: 15px; font-weight: 700; line-height: 1.35; }
+.owed .face { width: 58px; height: 58px; flex: none; }
+.owed .face svg, .owed .face img { width: 100%; height: 100%; overflow: visible; }
 .polaroid { position: relative; width: 244px; margin: 8px auto 2px; padding: 9px 9px 32px; background: #fff; border: 3px solid var(--ink); box-shadow: 0 6px 0 var(--ink); transform: rotate(-3deg); border-radius: 6px; }
 .polaroid img { width: 100%; aspect-ratio: 1; object-fit: cover; display: block; border: 2px solid var(--ink); }
 .polaroid .cap { position: absolute; left: 0; right: 0; bottom: 5px; text-align: center; font-size: 18px; }
