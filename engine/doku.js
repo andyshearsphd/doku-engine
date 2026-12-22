@@ -608,6 +608,25 @@ function show(id) {
   current = id;
   if (id === 'home') renderHome();
   if (id === 'levels') renderLevels();
+  if (id === 'home') applyUpdate();
+}
+
+/* ================= self update ================= */
+/* A Home Screen app can hold on to an old copy. Ask the server for the game's build number,
+   and if it moved on, reload from the home screen. Saved progress is not touched. */
+var newBuild = '';
+function checkUpdate() {
+  if (!/^https?:$/.test(location.protocol) || !window.fetch) return;
+  fetch('config.js?fresh=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
+    var m = t.match(/\bbuild\s*:\s*["']([^"']+)["']/);
+    if (m && m[1] !== String(C.build)) { newBuild = m[1]; applyUpdate(); }
+  }).catch(function () { });
+}
+function applyUpdate() {
+  if (!newBuild || current !== 'home' || document.hidden || document.querySelector('.overlay.active')) return;
+  var u = encodeURIComponent(newBuild);
+  if (location.search === '?u=' + u) return;   /* already tried this one: never loop */
+  location.replace(location.pathname + '?u=' + u + location.hash);
 }
 function openOv(id) { $('#' + id).classList.add('active'); pauseTimer(); }
 function closeOv(id) { $('#' + id).classList.remove('active'); resumeTimer(); }
@@ -762,7 +781,8 @@ function ollieSay() {
   bump($('#hostAv'), 'wobble'); meow(H.name); lastAct = Date.now();
 }
 function saveCur() {
-  if (!G || G.over) { S.cur = null; persist(); return; }
+  if (!G) return;   /* nothing loaded yet: leave the saved game alone */
+  if (G.over) { S.cur = null; persist(); return; }
   S.cur = { kind: G.kind, idx: G.kind === 'level' ? G.id : undefined, date: G.kind === 'daily' ? G.id : undefined,
     cells: Array.prototype.slice.call(G.cells), lives: G.lives, hints: G.hints, hintsUsed: G.hintsUsed, mistakes: G.mistakes, elapsed: elapsed(), credit: G.credit, ollie: G.ollie };
   persist();
@@ -1116,6 +1136,41 @@ var resetArmed = false;
 function openSettings() {
   resetArmed = false; renderSettings(); openOv('ovSettings');
 }
+/* a save code carries progress to another phone, or from the browser to the Home Screen app */
+function saveCode() {
+  saveCur();
+  return 'DOKU1.' + btoa(unescape(encodeURIComponent(JSON.stringify({ k: SKEY, s: S }))));
+}
+function readCode(text) {
+  try {
+    var t = String(text).replace(/\s+/g, '');
+    if (t.indexOf('DOKU1.') !== 0) return null;
+    var o = JSON.parse(decodeURIComponent(escape(atob(t.slice(6)))));
+    return o && o.k === SKEY && o.s && typeof o.s.done === 'object' && o.s.done && typeof o.s.daily === 'object' && o.s.daily ? o.s : null;
+  } catch (e) { return null; }
+}
+function renderCode(armed, pasted) {
+  $('#settingsSheet').innerHTML = '<h2>Save code</h2><p>Copy this and keep it somewhere safe, like a note.</p>' +
+    '<textarea class="code" id="codeOut" readonly rows="3"></textarea><button class="btn" id="codeCopy">Copy code</button>' +
+    '<p>Have a code? Paste it here. It replaces the progress on this phone.</p>' +
+    '<textarea class="code" id="codeIn" rows="3" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"></textarea>' +
+    '<button class="btn alt" id="codeLoad">' + (armed ? 'Tap to confirm' : 'Load code') + '</button>' +
+    '<p id="codeMsg"></p><button class="btn alt" id="codeBack">Back</button>';
+  var out = $('#codeOut'), inp = $('#codeIn');
+  out.value = saveCode(); inp.value = pasted;
+  $('#codeCopy').onclick = function () {
+    var done = function () { $('#codeMsg').textContent = 'Copied.'; };
+    var old = function () { out.focus(); out.setSelectionRange(0, out.value.length); if (document.execCommand('copy')) done(); else $('#codeMsg').textContent = 'Press and hold the code to copy it.'; };
+    if (navigator.clipboard) navigator.clipboard.writeText(out.value).then(done, old); else old();
+  };
+  $('#codeLoad').onclick = function () {
+    var s = readCode(inp.value);
+    if (!s) { $('#codeMsg').textContent = 'That code is not from this game, or part of it is missing.'; return; }
+    if (!armed) { renderCode(true, inp.value); return; }
+    G = null; S = Object.assign(S, s); persist(); location.reload();
+  };
+  $('#codeBack').onclick = function () { renderSettings(); };
+}
 function applyPatterns() { document.body.classList.toggle('pats', !!S.patterns); }
 applyPatterns();
 function renderSettings() {
@@ -1125,7 +1180,9 @@ function renderSettings() {
     '<div class="row">Patterns<button class="toggle ' + (S.patterns ? 'on' : '') + '" id="tgPat">' + (S.patterns ? 'On' : 'Off') + '</button></div>' +
     (HAS_DARK ? '<div class="row">Dark mode<button class="toggle ' + (darkOn ? 'on' : '') + '" id="tgDark">' + (darkOn ? 'On' : 'Off') + '</button></div>' : '') +
     '<div class="row">Reset progress<button class="toggle" id="tgReset" style="' + (resetArmed ? 'background:#ff6b6b;color:#fff' : '') + '">' + (resetArmed ? 'Tap to confirm' : 'Reset') + '</button></div>' +
+    '<div class="row">Move progress<button class="toggle" id="tgCode">Code</button></div>' +
     '<button class="btn" id="setOk" style="margin-top:14px">OK</button>';
+  $('#tgCode').onclick = function () { renderCode(false, ''); };
   $('#tgSound').onclick = function () { S.sound = !S.sound; persist(); audioSessionType(); renderSettings(); };
   $('#tgAssist').onclick = function () { S.auto = !S.auto; persist(); renderSettings(); if (G && !G.over) recomputeAuto(); };
   $('#tgPat').onclick = function () { S.patterns = !S.patterns; persist(); applyPatterns(); renderSettings(); };
@@ -1252,13 +1309,16 @@ $('#btnRestart').onclick = function () {
   if (G && !G.over) { S.cur = null; restartCurrent(); }
 };
 document.addEventListener('visibilitychange', function () {
-  if (document.hidden) { saveCur(); pauseTimer(); } else resumeTimer();
+  if (document.hidden) { saveCur(); pauseTimer(); } else { resumeTimer(); checkUpdate(); }
 });
 ['gesturestart', 'gesturechange'].forEach(function (ev) { document.addEventListener(ev, function (e) { e.preventDefault(); }); });
-document.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+document.addEventListener('contextmenu', function (e) { if (e.target.tagName !== 'TEXTAREA') e.preventDefault(); });
 
 document.addEventListener('click', function (e) { if (e.target.closest && e.target.closest('.btn, .lv, .iconbtn')) sfx.tap(); });
 show('home');
+/* ask the phone not to clear the save when it is short on space */
+try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function () { }); } catch (e) { }
+checkUpdate();
 if (FORCE) {
   var fm = [C.finale].concat(C.milestones || []).filter(function (m) { return m.hash && m.every > 0 && String(m.hash).toLowerCase() === FORCE; })[0];
   if (fm) { FORCE = ''; openFinale(fm.offset ? fm.offset : fm.every); }

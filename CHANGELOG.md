@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.13.0 (2026-12-22)
+
+Keeping saved progress safe. Every game.
+
+- Fix: opening the game and leaving without tapping Continue no longer erases the saved game.
+- The game checks its own build number when opened or brought back, and reloads from the home screen if a newer one is out. No need to delete and re-add the Home Screen shortcut.
+- Settings, Move progress: copy a save code, or paste one to restore.
+- The game asks the phone to keep its storage.
+- New `tools/stamp.sh` puts the build number on the game's own files. `sync.sh` runs it; run it after changing `build`.
+
 ## 1.12.0 (2026-12-22)
 
 Changes for every game. Critters without `lines` behave as before.

@@ -74,7 +74,7 @@ Update a game to the current engine on purpose:
 sh tools/sync.sh ../my-game
 ```
 
-That copies `engine/` in, writes the version, and updates the `?v=` cache stamps in the game's `index.html`. Then test the game, bump its `build` in `config.js`, and push.
+That copies `engine/` in, writes the version, and updates the `?v=` cache stamps in the game's `index.html`. Then test the game, bump its `build` in `config.js`, run `sh tools/stamp.sh ../my-game`, and push. Installed copies notice the new build and reload themselves.
 
 Cut a new engine release: change `engine/` and test it in one game, bump `VERSION` and `engine/version.js` together, add a `CHANGELOG.md` entry, update the table below, then commit as `X.Y.Z: summary` and push.
 
@@ -84,8 +84,8 @@ The table shows the engine version each game actually has in its `engine/VERSION
 
 | Game | Repo | Engine version |
 | --- | --- | --- |
-| Ruedoku | [andyshearsphd/Ruedoku](https://github.com/andyshearsphd/Ruedoku) | 1.12.0 |
-| Boobadoku | [andyshearsphd/Boobadoku](https://github.com/andyshearsphd/Boobadoku) | 1.12.0 |
+| Ruedoku | [andyshearsphd/Ruedoku](https://github.com/andyshearsphd/Ruedoku) | 1.13.0 |
+| Boobadoku | [andyshearsphd/Boobadoku](https://github.com/andyshearsphd/Boobadoku) | 1.13.0 |
 
 ## Layout
 
@@ -105,7 +105,7 @@ CLAUDE.md         read-first notes for working on the engine
 CHANGELOG.md      release notes
 ROADMAP.md        longer term upgrade ideas, not started
 VERSION           the current engine version
-tools/            new-game.sh, sync.sh
+tools/            new-game.sh, sync.sh, stamp.sh
 tests/screens.js  screenshot run for regression checks
 tests/taps.js     double tap timing checks
 tests/stars.js     win title by star count

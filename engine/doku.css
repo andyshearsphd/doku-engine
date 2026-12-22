@@ -317,3 +317,7 @@ html.dark .screenflash { background: #f0b8d0; animation-name: screenflashdim; }
 @media (max-height: 850px) { #game.scened .hostbar { margin-bottom: 66px; } }
 @media (max-height: 760px) { #game.scened .hostav { width: 140px; } #game.scened .hostbar { margin-bottom: 26px; } }
 @media (max-height: 690px) { #game.scened .hostbar { margin-bottom: 0; } }
+
+/* save code boxes in Settings */
+.sheet textarea.code { display: block; width: 100%; box-sizing: border-box; margin: 8px 0; padding: 8px; font: 16px/1.3 ui-monospace, monospace; color: inherit; background: transparent; border: 3px solid var(--ink); border-radius: 14px; resize: none; word-break: break-all; -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
+html.dark .sheet textarea.code { border-color: var(--edge); }

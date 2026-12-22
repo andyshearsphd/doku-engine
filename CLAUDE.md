@@ -14,8 +14,8 @@ Read `ARCHITECTURE.md` for the code map, `README.md` for usage, `ROADMAP.md` for
 ## Repos
 
 - `andyshearsphd/doku-engine`: this repo. Versioned by the `VERSION` file, `CHANGELOG.md` and commit messages (no git tags), like Kombat-engine.
-- `andyshearsphd/Ruedoku`: game 1, a cat puzzle gift for his partner. Live at https://andyshearsphd.github.io/Ruedoku/. Built on engine 1.12.0 (see its `engine/VERSION`), its own version in `config.js` `build` (v69 at last update). Starts in light mode. Never change its `seed` ("ruedoku-2026") or `title` ("Ruedoku").
-- `andyshearsphd/Boobadoku`: game 2, a puzzle game for Andy's other partner. Built on engine 1.12.0 (v20). Starts in dark mode. 27 board critters plus 12 cameo dogs, duo hosts Cunty and Tiddies, Gene as a frequent guest. Personal text stays in that repo, never here. Its `seed` ("boobadoku-2026") and `title` ("Boobadoku") must never change once it is gifted.
+- `andyshearsphd/Ruedoku`: game 1, a cat puzzle gift for his partner. Live at https://andyshearsphd.github.io/Ruedoku/. Built on engine 1.13.0 (see its `engine/VERSION`), its own version in `config.js` `build` (v70 at last update). Starts in light mode. Never change its `seed` ("ruedoku-2026") or `title` ("Ruedoku").
+- `andyshearsphd/Boobadoku`: game 2, a puzzle game for Andy's other partner. Built on engine 1.13.0 (v21). Starts in dark mode. 27 board critters plus 12 cameo dogs, duo hosts Cunty and Tiddies, Gene as a frequent guest. Personal text stays in that repo, never here. Its `seed` ("boobadoku-2026") and `title` ("Boobadoku") must never change once it is gifted.
 
 ## Workflow
 
@@ -28,4 +28,5 @@ Read `ARCHITECTURE.md` for the code map, `README.md` for usage, `ROADMAP.md` for
 
 - The session proxy refuses git tag pushes (403), which is why versions are not tags. Do not try to work around proxy refusals.
 - Tests use Playwright with `/usr/bin/google-chrome --no-sandbox`. Taps need `{force: true}` because elements animate. Seed `Math.random` and use `animations: 'disabled'` for repeatable screenshots (`tests/screens.js` does).
-- iPhone Home Screen shortcuts cache old versions: after an update, delete and re-add the shortcut.
+- Games reload themselves when `build` changes on the server. Never tell anyone to delete and re-add the Home Screen shortcut: it can erase their progress.
+- After changing a game's `build`, run `sh tools/stamp.sh ../Game`.
