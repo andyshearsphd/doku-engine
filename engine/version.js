@@ -1,1 +1,1 @@
-window.DOKU_ENGINE_VERSION = '1.10.0';
+window.DOKU_ENGINE_VERSION = '1.11.0';

@@ -126,6 +126,18 @@ window.CONFIG = {
    * After a round, each cameo has this chance (0.01 = 1 percent) to take over the speech bubble.
    * Test one by opening the page with #hash on the end, for example index.html#sky
    */
+  // Optional. A fresh cast per puzzle. Give each critter a tier ("always", "fave",
+  // "good", "rare"); mix says how many fave, good and rare each board size gets.
+  // cats[].lines makes a placed critter talk (placeChance) or take the win screen (winChance).
+  casting: { enabled: false, mix: {}, placeChance: 0.5, winChance: 0.6 },
+
+  // Optional. Puzzles take places in turn. cats[].places and cameos[].places list the ids.
+  // scenes are ids in CRITTERS.scenes (SVG strings, viewBox 400x350).
+  places: [],   // [{ id: "home", name: "Home", scenes: ["porch"] }]
+
+  // Optional. Someone who can take over after a wrong guess, then bolts.
+  gag: { enabled: false, name: "", art: "", places: [], chance: 0.35, lines: [] },
+
   cameos: [
     // { name: "Sky", art: "sky", chance: 0.01, hash: "sky", line: "I was not supposed to be here." }
   ],

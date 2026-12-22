@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.11.0 (2026-12-22)
+
+New options for casting, places and critter lines. A game without them plays as before.
+
+- `casting`: each puzzle gets its own cast. `cats[].tier` is `always`, `fave`, `good` or `rare`, and `casting.mix` says how many of the last three each board size gets. Everyone takes a turn, and replaying a puzzle shows the same cast.
+- `places`: levels take places in turn (the daily puzzle too). `cats[].places` and `cameos[].places` limit who appears where. A place can name `scenes`, drawn behind the host from `CRITTERS.scenes` (id to SVG, viewBox 400x350).
+- `cats[].lines`: board critters talk. `casting.placeChance` is how often a placed critter comments, `casting.winChance` how often one takes the win screen. All of a critter's lines are heard before any repeats.
+- `gag`: a character who can take over after a wrong guess, then bolts. Its id works as a test hash.
+- A cameo with no `line` uses the lines of the matching critter.
+
 ## 1.10.0 (2026-12-21)
 
 New option: dark mode. A game without `theme.dark` looks and works exactly as before.

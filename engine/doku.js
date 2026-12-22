@@ -29,6 +29,9 @@ var DEFAULTS = {
   ],
   photoShape: 'rounded',
   critterOrder: 'fixed', showVersion: false,
+  casting: { enabled: false, mix: {}, placeChance: 0.5, winChance: 0.6 },
+  places: [],
+  gag: { enabled: false, name: '', art: '', places: [], chance: 0.35, lines: [] },
   audio: {
     voices: { 'default': { f: 600, d: .35, g: 1, bend: 1.25 } },
     sadVoices: []
@@ -80,7 +83,7 @@ function emph(s) { return esc(s).replace(/\*([^*]+)\*/g, '<b class="emph">$1</b>
 
 /* cameos: a small chance after a round that another critter takes the speech bubble */
 function eggRoll() {
-  var list = C.cameos || [], k = -1, i;
+  var list = (C.cameos || []).filter(inPlace), k = -1, i;
   if (!list.length) return null;
   if (FORCE) for (i = 0; i < list.length; i++) {
     if (String(list[i].hash || list[i].name).toLowerCase() === FORCE) { k = i; FORCE = ''; break; }
@@ -90,8 +93,10 @@ function eggRoll() {
     for (i = 0; i < list.length; i++) { acc += (list[i].chance == null ? .01 : list[i].chance); if (r < acc) { k = i; break; } }
   }
   if (k < 0) return null;
-  var e = list[k];
-  return { name: e.name, t: e.line, isRue: false, face: function () { return e.image ? '<img src="' + esc(e.image) + '" alt="" draggable="false">' : art(e.art, false); } };
+  var e = list[k], own = e.line ? null : C.cats.filter(function (c) { return c.art === e.art; })[0];
+  var t = e.line || (own && own.lines && own.lines.length ? nextLine(own) : '');
+  if (!t) return null;
+  return { name: e.name, t: t, voice: e.art, isRue: false, face: function () { return e.image ? '<img src="' + esc(e.image) + '" alt="" draggable="false">' : art(e.art, false); } };
 }
 
 /* the rare critter speaks on the end screens of a level where it showed up on the board (rare.winLines, rare.loseLines) */
@@ -231,6 +236,95 @@ function critterDeal(kind, id) {
   return a;
 }
 C.cats.forEach(function (c) { if (c.image) { var im = new Image(); im.src = c.image; } });
+
+/* ================= places, casting and critter lines ================= */
+/* places (optional): levels take them in turn, each with its own background scenes from CRITTERS.scenes */
+var PLACES = C.places || [];
+function roundNo(kind, id) { return kind === 'level' ? id : dayNumber(id); }
+function placeFor(kind, id) { return PLACES.length ? PLACES[roundNo(kind, id) % PLACES.length] : null; }
+function inPlace(x) { return !x.places || !G || !G.place || x.places.indexOf(G.place) >= 0; }
+function seededShuffle(a, sig) {
+  var r = Engine.rng(Engine.hashString(C.seed + '|' + sig)), i, j, t;
+  for (i = a.length - 1; i > 0; i--) { j = Math.floor(r() * (i + 1)); t = a[i]; a[i] = a[j]; a[j] = t; }
+  return a;
+}
+/* casting (optional): who is on an n by n board. Critters with tier 'always' are on every board. The rest of
+   casting.mix[n] = [fave, good, rare] is dealt from the critters of the round's place, taking turns, so the
+   same level always has the same cast and everyone comes up. */
+var TIERS = ['fave', 'good', 'rare'];
+function mixFor(n) { var m = C.casting.mix || {}; while (n > 0 && !m[n]) n--; return m[n] || [0, 0, 0]; }
+function castDeal(kind, id, n) {
+  var place = placeFor(kind, id), pid = place ? place.id : '', out = [], here = [], i, j;
+  C.cats.forEach(function (c, k) { if (!pid || !c.places || c.places.indexOf(pid) >= 0) here.push(k); });
+  here.forEach(function (k) { if (C.cats[k].tier === 'always' && out.length < n) out.push(k); });
+  TIERS.forEach(function (tier, t) {
+    var deck = seededShuffle(here.filter(function (k) { return C.cats[k].tier === tier; }), 'deck|' + pid + '|' + tier);
+    if (!deck.length) return;
+    var want = mixFor(n)[t] || 0, before = 0, step = Math.max(1, PLACES.length);
+    if (kind === 'level') for (j = id % step; j < id; j += step) before += mixFor(levelCfg(j).size)[t] || 0;
+    else before = Math.floor(dayNumber(id) / step) * want;
+    for (i = 0; i < want && i < deck.length && out.length < n; i++) out.push(deck[(before + i) % deck.length]);
+  });
+  seededShuffle(here.slice(), 'fill|' + kind + '|' + id).forEach(function (k) { if (out.length < n && out.indexOf(k) < 0) out.push(k); });
+  return seededShuffle(out, 'seat|' + kind + '|' + id);
+}
+/* a critter's own lines take turns: every line is heard once before any comes back */
+function nextLine(c) {
+  var key = c.art || c.name, n = c.lines.length;
+  S.said = S.said || {};
+  var at = S.said[key] || 0; S.said[key] = at + 1; persist();
+  var order = []; for (var i = 0; i < n; i++) order.push(i);
+  return c.lines[seededShuffle(order, 'line|' + key + '|' + Math.floor(at / n))[at % n]];
+}
+function critterSpeaker(c) {
+  return { name: c.name, t: nextLine(c), voice: c.art, isRue: false, face: function () { return catHtml(c); } };
+}
+/* now and then the critter just placed says one of its lines in the game */
+function placeSay(i) {
+  if (!hostOn) return false;
+  var n = G.puz.n, c = catForRegion(G.puz.reg[Math.floor(i / n)][i % n]);
+  if (!c.lines || !c.lines.length || Math.random() > (C.casting.placeChance == null ? .5 : C.casting.placeChance)) return false;
+  clearTimeout(banterT); showSay(critterSpeaker(c), 'place', 'ok');
+  return true;
+}
+/* the end of a round: someone from this board may take the bubble */
+function castWin() {
+  if (!C.casting.enabled || Math.random() > (C.casting.winChance == null ? .6 : C.casting.winChance)) return null;
+  var on = [];
+  for (var g = 0; g < G.puz.n; g++) { var c = catForRegion(g); if (c.lines && c.lines.length) on.push(c); }
+  return on.length ? critterSpeaker(on[Math.floor(Math.random() * on.length)]) : null;
+}
+/* gag (optional): a troublemaker pops up after a wrong guess, says a line and bolts */
+var gagT = 0;
+function gagSay() {
+  var Q = C.gag;
+  if (!hostOn || !Q || !Q.enabled || !Q.lines || !Q.lines.length || !inPlace(Q)) return false;
+  if (FORCE !== String(Q.name).toLowerCase() && Math.random() > (Q.chance == null ? .35 : Q.chance)) return false;
+  clearTimeout(banterT); clearTimeout(gagT);
+  var game = G, sp = { name: Q.name, t: nextLine(Q), voice: Q.art, isRue: false, face: function () { return art(Q.art, true); } };
+  showSay(sp, 'wrong', 'bad'); meow(sp.voice);
+  gagT = setTimeout(function () {
+    if (G !== game || current !== 'game') return;
+    bump($('#hostAv'), 'bolt');
+    gagT = setTimeout(function () { if (G === game && current === 'game' && !G.over && $('#hostAv').classList.contains('bolt')) say('wrong', 'bad'); }, 900);
+  }, 1600);
+  return true;
+}
+/* the background scene of the round, behind the top of the game screen */
+function paintScene(kind, id) {
+  var el = $('#scene'), place = placeFor(kind, id), list = place && place.scenes, h = '';
+  if (list && list.length && CR.scenes) {
+    var f = CR.scenes[list[Math.floor(roundNo(kind, id) / PLACES.length) % list.length]];
+    if (f) h = f();
+  }
+  el.innerHTML = h;
+  $('#game').classList.toggle('scened', !!h);
+}
+function fitScene() {
+  var f = $('.frame');
+  if (f && $('#game').classList.contains('scened')) $('#scene').style.height = Math.max(0, f.getBoundingClientRect().top - $('#game').getBoundingClientRect().top) + 'px';
+}
+window.addEventListener('resize', fitScene);
 
 /* ================= sound ================= */
 var ac = null, fileCache = {};
@@ -395,7 +489,7 @@ function avatarMix() {
 function polaroid(face, caption) {
   return '<div class="polaroid"><div style="width:100%;aspect-ratio:1;background:var(--photo, #fff1f8);border:2px solid var(--ink)">' + face + '</div><div class="cap">' + esc(caption || '') + '</div><i class="sp s1">✨</i><i class="sp s2">⭐</i></div>';
 }
-function bump(el, cls) { el.classList.remove('talk', 'wobble'); void el.offsetWidth; el.classList.add(cls); }
+function bump(el, cls) { el.classList.remove('talk', 'wobble', 'bolt'); void el.offsetWidth; el.classList.add(cls); }
 function guestFace(g) { if (g.art && hasArt(g.art)) return art(g.art, true); return (g.images && g.images.length) ? '<img src="' + esc(g.images[0]) + '" alt="" draggable="false">' : ''; }
 /* One cat speaks at a time. Rue speaks rueChance of the time, the guests split the rest. */
 function speak(kind, forceRue) {
@@ -454,7 +548,7 @@ function say(kind, mood, chance, forceRue) {
 function showSay(sp, kind, mood) {
   var av = $('#hostAv');
   $('#hostSay').innerHTML = swrap(sp.t);
-  if (kind === 'start' || kind === 'daily') meow(sp.name);
+  if (kind === 'start' || kind === 'daily') meow(sp.voice || sp.name);
   av.innerHTML = '<div class="face">' + sp.face() + '</div>' + nameTag(sp);
   bump(av, mood === 'bad' ? 'wobble' : 'talk');
   lastAct = Date.now();
@@ -610,7 +704,10 @@ function newGame(kind, id, puz, title, restore) {
     lives: C.rules.lives, hints: Math.min(C.rules.hintCap || 3, (C.rules.hints || 1) + (S.bank || 0)), hintsUsed: 0, mistakes: 0,
     elapsed: 0, t0: Date.now(), running: false, over: false, pendingTap: {}, combo: 0, ollie: -1
   };
-  if (C.critterOrder === 'shuffle') G.crit = critterDeal(kind, id);
+  var place = placeFor(kind, id); G.place = place ? place.id : '';
+  if (C.casting.enabled) G.crit = castDeal(kind, id, n);
+  else if (C.critterOrder === 'shuffle') G.crit = critterDeal(kind, id);
+  paintScene(kind, id);
   var ollieNew = false;
   if (restore && restore.cells && restore.cells.length === cells.length) {
     for (var i = 0; i < cells.length; i++) cells[i] = restore.cells[i];
@@ -630,6 +727,7 @@ function newGame(kind, id, puz, title, restore) {
   recomputeAuto();
   show('game');
   $('#gameTitle').textContent = title;
+  clearTimeout(gagT);
   updateStatus();
   $('#btnUndo').textContent = C.icons.undo + ' Undo';
   $('#btnHint').innerHTML = C.icons.hint + ' Hint<span class="badge" id="hintBadge"></span>';
@@ -639,6 +737,7 @@ function newGame(kind, id, puz, title, restore) {
   $('#hostbar').classList.toggle('on', hostOn);
   lastAct = Date.now();
   G.combo = 0; updateHintct();
+  fitScene();
   say(restore ? 'back' : (kind === 'daily' ? 'daily' : 'start'), undefined, undefined, !restore && kind === 'level' && id === 0);
   saveCur();
 }
@@ -838,13 +937,13 @@ function tryCat(i, free) {
     recomputeAuto(); updateHintct();
     if (free) anim(i, 'flash');
     saveCur();
-    if (!free && first) say('place', 'ok', 0.4);
+    if (!free && first && !placeSay(i)) say('place', 'ok', 0.4);
     if (ollieNow) ollieSay();
     checkWin();
   } else {
     G.cells[i] = 4; (G.wrong = G.wrong || []).push(i); paintCell(i); anim(i, 'shake'); sfx.bad(true); frameFx('shakeb');
     G.mistakes++; G.combo = 0; updateHintct(); recomputeAuto();
-    say('wrong', 'bad');
+    if (!(C.rules.lives === 1 || (C.rules.lives > 0 && G.lives <= 1)) && gagSay()) { /* the gag has the bubble */ } else say('wrong', 'bad');
     if (C.rules.lives > 0) { G.lives--; updateStatus(); if (G.lives <= 0) { lose(); return; } }
     saveCur();
   }
@@ -895,7 +994,7 @@ function win() {
   if (img) h += '<img class="winpic" src="' + esc(img) + '" alt="">';
   if (msg) h += '<p>' + swrap(msg) + '</p>';
   if (hostOn) {
-    var spk = rareSpeaker('win') || eggRoll() || speak('win'); winWho = spk && spk.name;
+    var spk = rareSpeaker('win') || eggRoll() || castWin() || speak('win'); winWho = spk && (spk.voice || spk.name);
     if (spk) h += polaroid(spk.face(), spk.name) + '<div class="bubble up">' + swrap(spk.t) + '</div>';
   } else {
     h += '<div class="catpic">' + catHtml(cat) + '</div><p class="meta">' + esc(C.text.celebrate.replace('{name}', cat.name)) + (cat.line ? '<br>' + esc(cat.line) : '') + '</p>';
@@ -929,7 +1028,7 @@ function bindWin(isLast) {
 }
 function lose() {
   pauseTimer(); G.over = true; S.cur = null; persist(); sfx.lose();
-  $('#loseSheet').innerHTML = '<h2>' + esc(C.text.loseTitle) + '</h2>' + (hostOn ? (function () { var sl = rareSpeaker('lose') || eggRoll() || speak('lose'); loseWho = sl && sl.name; return sl ? '<div class="catpic wobble" style="width:120px;height:120px">' + sl.face() + '</div><div style="margin:2px 0 8px">' + nameTag(sl) + '</div><div class="bubble up">' + swrap(sl.t) + '</div>' : ''; })() : '') + (C.text.loseText ? '<p>' + esc(C.text.loseText) + '</p>' : '') +
+  $('#loseSheet').innerHTML = '<h2>' + esc(C.text.loseTitle) + '</h2>' + (hostOn ? (function () { var sl = rareSpeaker('lose') || eggRoll() || speak('lose'); loseWho = sl && (sl.voice || sl.name); return sl ? '<div class="catpic wobble" style="width:120px;height:120px">' + sl.face() + '</div><div style="margin:2px 0 8px">' + nameTag(sl) + '</div><div class="bubble up">' + swrap(sl.t) + '</div>' : ''; })() : '') + (C.text.loseText ? '<p>' + esc(C.text.loseText) + '</p>' : '') +
     '<button class="btn" id="loseRetry">' + esc(C.text.retry) + '</button><button class="btn alt" id="loseBack">' + esc(C.text.backToLevels) + '</button>';
   setTimeout(function () {
     openOv('ovLose'); if (loseWho) meow(loseWho, true);

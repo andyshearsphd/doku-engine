@@ -41,6 +41,7 @@
   </section>
 
   <section id="game" class="screen">
+    <div id="scene" aria-hidden="true"></div>
     <div class="topbar">
       <button class="iconbtn" id="gameBack">‹</button>
       <div class="title" id="gameTitle"></div>
