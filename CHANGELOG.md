@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.13.1 (2026-12-22)
+
+Fixes for every game.
+
+- With Reduce Motion on, the board no longer disappears. Falling confetti is off too.
+- A win or lose popup no longer lands on another level after you leave.
+- A puzzle that fails to open is rebuilt once, and the loading screen never sticks.
+- A second finger no longer drags X's across the board.
+- A saved board that does not match its puzzle starts fresh.
+- A damaged save is set aside and the last good copy is used.
+
 ## 1.13.0 (2026-12-22)
 
 Keeping saved progress safe. Every game.

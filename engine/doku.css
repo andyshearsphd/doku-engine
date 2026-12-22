@@ -253,7 +253,10 @@ button { font-family: inherit; font-weight: 800; color: inherit; border: 0; back
 @keyframes cannon { 0% { transform: translate(0, 0) rotate(0); opacity: 1; } 35% { transform: translate(var(--dx), var(--dy)) rotate(260deg); opacity: 1; } 100% { transform: translate(calc(var(--dx) * 1.4), 105vh) rotate(900deg); opacity: .9; } }
 @keyframes stamp { 0% { transform: scale(4.5) rotate(-35deg); opacity: 0; } 60% { transform: scale(.82) rotate(6deg); opacity: 1; } 100% { transform: scale(1) rotate(0); opacity: 1; } }
 @keyframes titleSlam { 0% { transform: scale(2.4); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { .fx, .ring, .piece, .screenflash, .combo-pop, .frame.pulse, .frame.shakeb { animation: none !important; display: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .fx, .ring, .piece, .screenflash, .combo-pop, .confetti { animation: none !important; display: none; }
+  .frame.pulse, .frame.shakeb { animation: none !important; }   /* the board itself: still, never hidden */
+}
 @keyframes burst { 0% { transform: translate(-50%, -50%) scale(.4); opacity: 1; } 100% { transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(1.2); opacity: 0; } }
 @keyframes headtilt { 0%, 100% { transform: rotate(-3.5deg); } 50% { transform: rotate(3.5deg); } }
 @keyframes blink { 0%, 90%, 100% { transform: scaleY(1); } 94% { transform: scaleY(.1); } }

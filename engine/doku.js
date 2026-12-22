@@ -197,7 +197,22 @@ function makeBg() {
 
 /* ================= saved progress ================= */
 var S = { done: {}, daily: {}, bank: 0, sound: true, auto: false, patterns: false, cur: null };
-try { var raw = localStorage.getItem(SKEY); if (raw) S = Object.assign(S, JSON.parse(raw)); } catch (e) { }
+/* A damaged save is set aside (never thrown away) and the last good copy is used. */
+function readSave(k) {
+  try { var r = localStorage.getItem(k); if (!r) return null; var o = JSON.parse(r); return o && typeof o === 'object' && !Array.isArray(o) ? o : false; } catch (e) { return false; }
+}
+(function () {
+  var main = readSave(SKEY);
+  try {
+    if (main === false) localStorage.setItem(SKEY + '-bad', localStorage.getItem(SKEY));
+    else if (main) localStorage.setItem(SKEY + '-bak', localStorage.getItem(SKEY));
+  } catch (e) { }
+  if (main === false) main = readSave(SKEY + '-bak');
+  if (main) S = Object.assign(S, main);
+  if (!S.done || typeof S.done !== 'object') S.done = {};
+  if (!S.daily || typeof S.daily !== 'object') S.daily = {};
+  if (S.cur && (typeof S.cur !== 'object' || !Array.isArray(S.cur.cells))) S.cur = null;
+})();
 applyTheme(S.mode ? S.mode === 'dark' : LIGHT_THEME.mode === 'dark');
 function persist() { try { localStorage.setItem(SKEY, JSON.stringify(S)); } catch (e) { } }
 
@@ -586,11 +601,11 @@ setInterval(function () {
 
 /* ================= puzzle cache ================= */
 var memPuz = {};
-function getPuzzle(key, size, o) {
+function getPuzzle(key, size, o, fresh) {
   var sig = [C.seed, key, size, o.starter ? 1 : 0, o.maxTier, ALLOW_DIAG ? 1 : 0, 'v1'].join('|');
-  if (memPuz[sig]) return memPuz[sig];
+  if (memPuz[sig] && !fresh) return memPuz[sig];
   var ck = SKEY + '-p-' + Engine.hashString(sig).toString(36);
-  try { var s = localStorage.getItem(ck); if (s) { var p0 = JSON.parse(s); if (p0 && p0.reg) return (memPuz[sig] = p0); } } catch (e) { }
+  try { var s = !fresh && localStorage.getItem(ck); if (s) { var p0 = JSON.parse(s); if (p0 && p0.reg) return (memPuz[sig] = p0); } } catch (e) { }
   var p = Engine.generate(size, { seed: Engine.hashString(sig), allowDiag: ALLOW_DIAG, starter: !!o.starter, maxTier: o.maxTier || 4 });
   memPuz[sig] = p;
   try { localStorage.setItem(ck, JSON.stringify(p)); } catch (e) { }
@@ -708,26 +723,47 @@ function showLoading(on) {
   $('#loading').classList.toggle('active', on);
 }
 
-function startLevel(idx, restore) {
+/* open a puzzle. If anything goes wrong, rebuild it once from scratch, and never leave the loading screen up. */
+function openPuzzle(open, back) {
   showLoading(true);
   setTimeout(function () {
-    var lv = levelCfg(idx);
-    var puz = getPuzzle('L' + idx, lv.size, { starter: lv.starter, maxTier: lv.maxTier });
-    newGame('level', idx, puz, lv.title, restore);
+    try { open(false); } catch (e) {
+      console.error(e);
+      try { open(true); } catch (e2) {
+        console.error(e2);
+        show(back);
+        $('#loadingText').textContent = 'That puzzle would not open. Try again.';
+        setTimeout(function () { showLoading(false); }, 2200);
+        return;
+      }
+    }
     showLoading(false);
   }, 40);
 }
+function startLevel(idx, restore) {
+  openPuzzle(function (fresh) {
+    var lv = levelCfg(idx);
+    var puz = getPuzzle('L' + idx, lv.size, { starter: lv.starter, maxTier: lv.maxTier }, fresh);
+    newGame('level', idx, puz, lv.title, fresh ? null : restore);
+  }, 'levels');
+}
 function startDaily(date, restore) {
-  showLoading(true);
-  setTimeout(function () {
+  openPuzzle(function (fresh) {
     date = date || dateKey();
-    var puz = getPuzzle('D' + date, C.daily.size, { starter: false, maxTier: 4 });
-    newGame('daily', date, puz, C.text.daily, restore);
-    showLoading(false);
-  }, 40);
+    var puz = getPuzzle('D' + date, C.daily.size, { starter: false, maxTier: 4 }, fresh);
+    newGame('daily', date, puz, C.text.daily, fresh ? null : restore);
+  }, 'home');
+}
+/* which puzzle a saved board belongs to */
+function puzId(puz) { return Engine.hashString(JSON.stringify([puz.reg, puz.sol])); }
+function fits(save, puz) {
+  var n = puz.n;
+  if (!save.cells || save.cells.length !== n * n || (save.pz && save.pz !== puzId(puz))) return false;
+  return save.cells.every(function (v, i) { return v !== 2 || puz.sol[Math.floor(i / n)] === i % n; });
 }
 function tipText() { return C.text.tipDouble.replace('{mark}', C.icons.mark); }
 function newGame(kind, id, puz, title, restore) {
+  if (restore && !fits(restore, puz)) { restore = null; S.cur = null; }
   var n = puz.n, cells = new Uint8Array(n * n), locked = {};
   var lv = kind === 'level' ? levelCfg(id) : null;
   if (lv && lv.starter && puz.starter) { var si = puz.starter.r * n + puz.starter.c; cells[si] = 2; locked[si] = 1; }
@@ -783,7 +819,7 @@ function ollieSay() {
 function saveCur() {
   if (!G) return;   /* nothing loaded yet: leave the saved game alone */
   if (G.over) { S.cur = null; persist(); return; }
-  S.cur = { kind: G.kind, idx: G.kind === 'level' ? G.id : undefined, date: G.kind === 'daily' ? G.id : undefined,
+  S.cur = { pz: puzId(G.puz), kind: G.kind, idx: G.kind === 'level' ? G.id : undefined, date: G.kind === 'daily' ? G.id : undefined,
     cells: Array.prototype.slice.call(G.cells), lives: G.lives, hints: G.hints, hintsUsed: G.hintsUsed, mistakes: G.mistakes, elapsed: elapsed(), credit: G.credit, ollie: G.ollie };
   persist();
 }
@@ -998,7 +1034,7 @@ function useHint() {
 }
 function checkWin() {
   var n = G.puz.n, c = 0;
-  for (var i = 0; i < G.cells.length; i++) if (G.cells[i] === 2) c++;
+  for (var i = 0; i < G.cells.length; i++) if (G.cells[i] === 2 && isRight(i)) c++;
   if (c === n) win();
 }
 
@@ -1040,7 +1076,9 @@ function win() {
   }
   $('#winSheet').innerHTML = h;
   sfx.win(); cannons(); screenFlash(); frameFx('pulse');
+  var game = G;
   setTimeout(function () {
+    if (G !== game || current !== 'game') return;   /* the player moved on */
     openOv('ovWin'); confetti('win'); bindWin(isLast); if (winWho) meow(winWho);
     for (var dk = 0; dk < st; dk++) setTimeout((function (q) { return function () { sfx.ding(q); }; })(dk), 560 + dk * 350);
   }, 2200);  /* long enough to read the host's reaction to the last square */
@@ -1064,7 +1102,9 @@ function lose() {
   pauseTimer(); G.over = true; S.cur = null; persist(); sfx.lose();
   $('#loseSheet').innerHTML = '<h2>' + esc(C.text.loseTitle) + '</h2>' + (hostOn ? (function () { var sl = rareSpeaker('lose') || eggRoll() || speak('lose'); loseWho = sl && (sl.voice || sl.name); return sl ? '<div class="catpic wobble" style="width:120px;height:120px">' + sl.face() + '</div><div style="margin:2px 0 8px">' + nameTag(sl) + '</div><div class="bubble up">' + swrap(sl.t) + '</div>' : ''; })() : '') + (C.text.loseText ? '<p>' + esc(C.text.loseText) + '</p>' : '') +
     '<button class="btn" id="loseRetry">' + esc(C.text.retry) + '</button><button class="btn alt" id="loseBack">' + esc(C.text.backToLevels) + '</button>';
+  var game = G;
   setTimeout(function () {
+    if (G !== game || current !== 'game') return;
     openOv('ovLose'); if (loseWho) meow(loseWho, true);
     $('#loseRetry').onclick = function () { closeOv('ovLose'); restartCurrent(); };
     $('#loseBack').onclick = function () { closeOv('ovLose'); show(G.kind === 'level' ? 'levels' : 'home'); };
@@ -1261,6 +1301,7 @@ var sw = null, swipedFlag = false;
     }
   }
   b.addEventListener('pointerdown', function (e) {
+    if (sw && sw.active && e.pointerId !== sw.id) return;   /* a second finger does not take over a swipe */
     swipedFlag = false; sw = null;
     if (!G || G.over || e.button > 0) return;
     var i = cellAt(e.clientX, e.clientY); if (i < 0) return;
@@ -1269,7 +1310,7 @@ var sw = null, swipedFlag = false;
     sw = { start: i, mode: mode, x: e.clientX, y: e.clientY, active: false, seen: {}, count: 0, snapped: false, lastSnd: 0, id: e.pointerId };
   });
   b.addEventListener('pointermove', function (e) {
-    if (!sw || !G || G.over) return;
+    if (!sw || !G || G.over || e.pointerId !== sw.id) return;
     var i = cellAt(e.clientX, e.clientY);
     if (!sw.active) {
       if (i < 0 || i === sw.start) return;
@@ -1284,8 +1325,8 @@ var sw = null, swipedFlag = false;
     sw.x = e.clientX; sw.y = e.clientY;
     e.preventDefault();
   });
-  function end() {
-    if (!sw) return;
+  function end(e) {
+    if (!sw || e.pointerId !== sw.id) return;
     if (sw.active) {
       if (sw.count >= 5) sfx.swEnd(sw.mode === 'mark');
       if (sw.count > 0) saveCur();
