@@ -84,8 +84,9 @@ var DEFAULTS = {
        is said as they go by. The first at leads the march and the last one closes it, stopping in the middle. */
     parade: null },
   /* chase: rarely, after a win, somebody gets loose. Tap them often enough before they are gone for good.
-     catches out of tries. gift: what a catch is worth. taunts are said between hops. */
-  chase: { enabled: false, name: '', art: '', places: [], chance: 0.1, catches: 5, tries: 12, hash: 'chase', title: '', text: '', button: 'Go!', skip: 'Not now', taunts: [],
+     catches out of tries. up: how long
+     they show, in milliseconds, at first and at the end. fake: how often they sit still, wait for the tap, and bolt. gift: what a catch is worth. taunts are said between hops. */
+  chase: { enabled: false, name: '', art: '', places: [], chance: 0.1, catches: 6, tries: 11, up: [740, 400], fake: 0.4, size: 88, hash: 'chase', title: '', text: '', button: 'Go!', skip: 'Not now', taunts: [],
     caughtTitle: 'Got them!', caught: '', escapedTitle: 'Gone!', escaped: '', gift: null },
   /* takeover: very rarely someone barges across the screen in the middle of a round, shouts a line and leaves */
   takeover: { enabled: false, name: '', art: '', chance: 0.04, hash: 'takeover', lines: [] },
@@ -1550,7 +1551,7 @@ function openGrand(after) {
 /* ---------- the chase ---------- */
 function chaseDue() { var Q = C.chase; return !!(Q.enabled && Q.art && inPlace(Q.places && Q.places.length ? Q : {}) && Math.random() < Q.chance); }
 function openChase(after) {
-  var Q = C.chase, el = $('#ovChase'), got = 0, hops = 0, T = 0, up = false, over = false, lastX = 50;
+  var Q = C.chase, el = $('#ovChase'), run = null, got = 0, hops = 0, T = 0, up = false, over = false, lastX = -999;
   function leave() { clearTimeout(T); over = true; closeOv('ovChase'); el.innerHTML = ''; if (after) after(); }
   function card(title, line, buttons, gift) {
     el.innerHTML = '<div class="sheet"><h2>' + esc(title) + '</h2>' + polaroid(art(Q.art, true), Q.name) + '<div class="bubble up">' + swrap(line) + '</div>' + giftHtml(gift) + buttons + '</div>';
@@ -1568,16 +1569,27 @@ function openChase(after) {
     if (over) return;
     if (hops >= Q.tries) { finish(false); return; }
     hops++; up = true;
-    var r = $('#runner'), x; do { x = 14 + Math.random() * 72; } while (Math.abs(x - lastX) < 22); lastX = x;
-    r.style.left = x + '%'; r.style.top = (30 + Math.random() * 42) + '%'; r.className = 'runner up';
+    var r = $('#runner'), w = el.clientWidth, half = Q.size / 2, lo = half + 6, hi = w - half - 6, k = (hops - 1) / Math.max(1, Q.tries - 1), ms = Q.up[0] + (Q.up[1] - Q.up[0]) * k, x, to, tries = 0;
+    do { x = lo + Math.random() * (hi - lo); } while (Math.abs(x - lastX) < w * .22 && ++tries < 20);
+    /* a run across the yard, or the fake-out: sit, wait for the tap, bolt */
+    var fake = hops > 1 && Math.random() < Q.fake, dist = w * (fake ? .42 : .24 + .16 * k), dir = x + dist > hi ? -1 : x - dist < lo ? 1 : Math.random() < .5 ? -1 : 1;
+    to = Math.max(lo, Math.min(hi, x + dir * dist)); lastX = to;
+    r.style.width = r.style.height = Q.size + 'px'; r.style.margin = -half + 'px 0 0 ' + -half + 'px';
+    r.style.left = x + 'px'; r.style.top = (34 + Math.random() * 44) + '%'; r.className = 'runner up';
+    if (run) run.cancel();
+    var frames = fake ? [{ transform: 'none', offset: 0 }, { transform: 'none', offset: .5 }, { transform: 'translateX(' + (to - x) + 'px)', offset: .68 }, { transform: 'translateX(' + (to - x) + 'px)', offset: 1 }] : [{ transform: 'none' }, { transform: 'translateX(' + (to - x) + 'px)' }];
+    if (fake) ms = Math.max(560, ms);
+    run = r.animate(frames, { duration: ms, fill: 'forwards', easing: 'linear' });
     if (hops % 3 === 1 && Q.taunts.length) $('#chaseSay').innerHTML = swrap(nextLine({ art: 'chase', lines: Q.taunts }));
     blip(420, 700, .07, 'triangle', .1);
-    T = setTimeout(function () { up = false; r.className = 'runner off'; T = setTimeout(hop, 330); }, Math.max(780, 1350 - hops * 45));
+    T = setTimeout(function () { up = false; park(r); r.className = 'runner off'; T = setTimeout(hop, 260 + Math.random() * 380); }, ms);
   }
+  /* the run is over: keep the spot it got to, so the next move starts there */
+  function park(r) { var b = r.getBoundingClientRect(); if (run) { run.cancel(); run = null; } r.style.left = b.left + b.width / 2 + 'px'; }
   function grab(e) {
     if (e.preventDefault) e.preventDefault();
     if (!up || over) return;
-    up = false; clearTimeout(T); $('#runner').className = 'runner hit'; sfx.ding(Math.min(2, got)); got++;
+    up = false; clearTimeout(T); park($('#runner')); $('#runner').className = 'runner hit'; sfx.ding(Math.min(2, got)); got++;
     $('#ovChase .dots').children[got - 1].className = 'on';
     T = setTimeout(got >= Q.catches ? function () { finish(true); } : hop, 420);
   }

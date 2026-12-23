@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.21.1 (2026-12-22)
+
+- `chase` is harder: the runner is smaller, quicker, runs while showing, and sometimes sits still to bait a tap before bolting. New settings `up`, `fake` and `size`; 6 catches in 11 by default.
+
 ## 1.21.0 (2026-12-22)
 
 - `album.parade` (off unless a game sets it): when everyone has been found, everybody in the game marches past while two hosts call it from a desk. Lines can be tied to a critter or a party group, and are said as they go by. The last one stops in the middle for the closing lines. It comes right after the win, before the album's gift, and can be replayed from the album page.
