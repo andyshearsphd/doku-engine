@@ -32,6 +32,7 @@ var DEFAULTS = {
   critterOrder: 'fixed', showVersion: false,
   casting: { enabled: false, mix: {}, placeChance: 1, winChance: 0.15 },
   places: [],
+  sceneLabels: {},   /* scene id: a few words, shown faintly over that background */
   gag: { enabled: false, name: '', art: '', places: [], chance: 0.35, lines: [] },
   audio: {
     voices: { 'default': { f: 600, d: .35, g: 1, bend: 1.25 } },
@@ -59,7 +60,19 @@ var DEFAULTS = {
     every: 100, hash: 'finale', buttonLabel: 'A little something', title: 'You Won!',
     sub: '(or at least you beat {n} levels)', quote: '', more: '', playOn: 'Play on', art: '', name: ''
   },
-  milestones: []
+  milestones: [],
+  /* notes: a popup on the home screen. Each one: { id, hash, art, name, title, text, button, from, until, on }.
+     With no "on" it shows once, the first time the game is opened (between the dates from and until, if set).
+     on: "07-09" (month and day) or "mothersday" shows it once every year on that day. */
+  notes: [],
+  /* streak: a popup after the daily puzzle, every N days in a row. text may be a list, taken in turn. {n} is the count. */
+  streak: { every: 0, art: '', name: '', title: '{n} days in a row!', text: '', button: 'OK', hash: 'streak' },
+  /* parade: the critters march across the win screen after every N rounds in a row with three stars */
+  parade: { every: 0, title: '{n} in a row!', hash: 'parade' },
+  /* takeover: very rarely someone barges across the screen in the middle of a round, shouts a line and leaves */
+  takeover: { enabled: false, name: '', art: '', chance: 0.04, hash: 'takeover', lines: [] },
+  /* turn: the screen that covers the game while a phone is held sideways. No art means the host. */
+  turn: { art: '', title: 'Turn me back!', text: 'This game only plays standing up.' }
 };
 function merge(base, over) {
   if (over === undefined || over === null) return base;
@@ -220,6 +233,8 @@ function cleanSave(o) {
   out.cur = isObj(c) && Array.isArray(c.cells) && c.kind === 'level' && num(c.idx, -1) >= 0 ? c : null;
   if (o.mode !== 'light' && o.mode !== 'dark') delete out.mode;
   if (!isObj(o.said)) delete out.said;
+  if (!isObj(o.seen)) delete out.seen;
+  out.hot = Math.max(0, Math.round(num(o.hot, 0)));
   return out;
 }
 function storeGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
@@ -357,8 +372,10 @@ function critterSpeaker(c) {
 /* the critter just placed says one of its lines in the game (casting.placeChance, 1 = always).
    casting.everyoneSpeaks: "always" critters with lines always say one when placed. A guest that stays quiet (placeChance)
    leaves the words to the hosts and is owed a turn: a miss, maybe a mark, or else the win screen. */
+function catKey(c) { return c.art || c.name; }
+function catByKey(k) { return C.cats.filter(function (c) { return catKey(c) === k; })[0]; }
 function sayCritter(c, mood) {
-  if (G.owed) delete G.owed[C.cats.indexOf(c)];
+  if (G.owed) delete G.owed[catKey(c)];
   clearTimeout(banterT); showSay(critterSpeaker(c), 'place', mood || 'ok');
   G.hold = Date.now() + 4000; /* small talk waits so the line can be read */
   return true;
@@ -372,8 +389,8 @@ function placeSay(i, starter) {
   if (!all) return !quiet && sayCritter(c);
   var last = Array.prototype.filter.call(G.cells, function (v) { return v === 2; }).length === n;   /* the win popup is about to cover the bubble */
   if (!quiet && !last) return sayCritter(c);
-  (G.owed = G.owed || {})[C.cats.indexOf(c)] = 1;
-  if (!last) say('place', 'ok');
+  (G.owed = G.owed || {})[catKey(c)] = 1;
+  if (!last) say('place', 'ok', undefined, false, c.name);
   return true;
 }
 /* a mark may hand an owed guest the bubble, but only once it is clear the tap was not the first half of a double tap */
@@ -386,15 +403,25 @@ function owedOnMark(i) {
 }
 /* a guest still owed a turn takes it now */
 function owedSay(mood) {
-  var k = G && G.owed ? Object.keys(G.owed)[0] : undefined;
-  return k !== undefined && hostOn && !!C.cats[k] && sayCritter(C.cats[k], mood);
+  var c = hostOn && G && G.owed ? Object.keys(G.owed).map(catByKey).filter(Boolean)[0] : null;
+  return !!c && sayCritter(c, mood);
 }
 /* a critter that was on the board from the start says hi once the host has had a word */
 function starterSay(i) {
   var game = G;
   /* a guest who was already on the board is owed a turn until it has spoken */
-  if (C.casting.enabled && C.casting.everyoneSpeaks) { var c = catForRegion(G.puz.reg[Math.floor(i / G.puz.n)][i % G.puz.n]); if (c.tier !== 'always' && c.lines && c.lines.length) (G.owed = G.owed || {})[C.cats.indexOf(c)] = 1; }
+  if (C.casting.enabled && C.casting.everyoneSpeaks) { var c = catForRegion(G.puz.reg[Math.floor(i / G.puz.n)][i % G.puz.n]); if (c.tier !== 'always' && c.lines && c.lines.length) (G.owed = G.owed || {})[catKey(c)] = 1; }
   setTimeout(function () { if (G === game && current === 'game' && !G.over && !G.hold) placeSay(i, true); }, 2600);
+}
+/* everyoneSpeaks: a critter who never got a word in during the round has the win screen. Rare ones come first, then good ones;
+   if there is neither, the hosts have it. */
+function silentWin() {
+  var left = Object.keys(G.owed || {}).map(catByKey).filter(Boolean), pick = [];
+  ['rare', 'good'].forEach(function (tier) { if (!pick.length) pick = left.filter(function (c) { return c.tier === tier; }); });
+  if (!pick.length) return null;
+  var c = pick[Math.floor(Math.random() * pick.length)], w = c.winLines || [], sp = critterSpeaker(c), k = Math.floor(Math.random() * (w.length + 1));
+  if (w[k]) sp.t = w[k];
+  return sp;
 }
 /* the end of a round: now and then someone from this board takes the bubble. winLines are only heard here. */
 function castWin() {
@@ -429,8 +456,9 @@ function gagSay() {
 function paintScene(kind, id) {
   var el = $('#scene'), place = placeFor(kind, id), list = place && place.scenes, h = '';
   if (list && list.length && CR.scenes) {
-    var f = CR.scenes[list[Math.floor(roundNo(kind, id) / PLACES.length) % list.length]];
+    var sid = list[Math.floor(roundNo(kind, id) / PLACES.length) % list.length], f = CR.scenes[sid], lab = C.sceneLabels[sid];
     try { if (f) h = f(); } catch (e) { console.error(e); }
+    if (h && lab) h += '<div class="scenelabel">' + esc(lab) + '</div>';
   }
   el.innerHTML = h;
   $('#game').classList.toggle('scened', !!h);
@@ -612,7 +640,7 @@ function polaroid(face, caption) {
 function bump(el, cls) { el.classList.remove('talk', 'wobble', 'bolt'); void el.offsetWidth; el.classList.add(cls); }
 function guestFace(g) { if (g.art && hasArt(g.art)) return art(g.art, true); return (g.images && g.images.length) ? '<img src="' + esc(g.images[0]) + '" alt="" draggable="false">' : ''; }
 /* One cat speaks at a time. Rue speaks rueChance of the time, the guests split the rest. */
-function speak(kind, forceRue) {
+function speak(kind, forceRue, found) {
   var pool = guests.filter(function (g) { return g.lines && g.lines[kind] && g.lines[kind].length; });
   var rueLines = H.lines && H.lines[kind] && H.lines[kind].length;
   var rueP = H.hostChance != null ? H.hostChance : (H.rueChance != null ? H.rueChance : 0.45);
@@ -621,7 +649,7 @@ function speak(kind, forceRue) {
     if (!pool.length) return null;
     g = pickGuest(pool);
   }
-  return sayFrom(g, kind, false);
+  return sayFrom(g, kind, false, found);
 }
 /* guests may carry a weight (default 1) so one of them can speak more often. With no weights set the pick is exactly as before. */
 function pickGuest(pool) {
@@ -632,15 +660,17 @@ function pickGuest(pool) {
   for (i = 0; i < pool.length; i++) { r -= (pool[i].weight == null ? 1 : pool[i].weight); if (r < 0) return pool[i]; }
   return pool[pool.length - 1];
 }
-/* a line from one speaker (g = a guest, null = the host). reply = true prefers lines named like winReply, if any. */
-function sayFrom(g, kind, reply) {
+/* a line from one speaker (g = a guest, null = the host). reply = true prefers lines named like winReply, if any.
+   found = the name of the critter just found: lines in the moment "found" may use it as {name}, mixed in with "place". */
+function sayFrom(g, kind, reply, found) {
   var src = g ? g.lines : H.lines, name = g ? g.name : (H.name || 'Host');
   var arr = src && ((reply && src[kind + 'Reply'] && src[kind + 'Reply'].length) ? src[kind + 'Reply'] : src[kind]);
+  if (found && kind === 'place' && src && src.found && src.found.length && Math.random() < .75) { arr = src.found; kind = 'found'; }
   if (!arr || !arr.length) return null;
   var key = (g ? 'g:' + name + ':' : '') + kind + (reply ? 'R' : ''), t, tries = 0;
   do { t = arr[Math.floor(Math.random() * arr.length)]; } while (t === lastSay[key] && arr.length > 1 && ++tries < 6);
   lastSay[key] = t;
-  return { name: name, t: t, isRue: !g, face: function () { return g ? guestFace(g) : avatarMix(); } };
+  return { name: name, t: found ? t.replace(/\{name\}/g, found) : t, isRue: !g, face: function () { return g ? guestFace(g) : avatarMix(); } };
 }
 /* duo host: after one speaks, the partner (or the host) may answer a moment later. Off unless host.duo.enabled. */
 var banterT = 0;
@@ -658,11 +688,11 @@ function banterReply(first, kind, show) {
 }
 function nameTag(sp) { return '<span class="nm' + (sp.isRue ? ' rue' : '') + '">' + esc(sp.name) + '</span>'; }
 function whoTag(sp) { return '<span class="who' + (sp.isRue ? ' rue' : '') + '">' + esc(sp.name) + '</span>'; }
-function say(kind, mood, chance, forceRue) {
+function say(kind, mood, chance, forceRue, found) {
   if (!hostOn) return;
   if (chance !== undefined && Math.random() > chance) return;
   if ((kind === 'mark' || kind === 'undo' || kind === 'idle') && G && Date.now() < (G.hold || 0)) return;
-  var sp = speak(kind, forceRue); if (!sp) return;
+  var sp = speak(kind, forceRue, found); if (!sp) return;
   showSay(sp, kind, mood);
   banterReply(sp, kind, function (r) { if (current === 'game') showSay(r, kind, ''); });
 }
@@ -687,6 +717,26 @@ function showHero(sp, fromTap) {
   if (fromTap) meow(sp.name);
   av.innerHTML = sp.isRue ? art(HOST_ART, true) : sp.face();
   bump(av, sp.isRue ? 'talk' : 'wobble');
+}
+/* host.poke (optional): keep tapping the face on the home screen and the host loses patience. steps: [{taps, name, art, line, out}].
+   Each step answers at that many quick taps; between steps the face just wobbles. A step with out: true leaves the screen, and
+   "after" ({name, art, line}) takes the spot. */
+var pokeAt = 0;
+function pokeSpeaker(p) { return { name: p.name || H.name, t: p.line, isRue: false, face: function () { return art(p.art || HOST_ART, true); } }; }
+function poke() {
+  var K = H.poke, steps = K && K.steps || [];
+  if (!hostOn || !steps.length) return false;
+  heroTaps = Date.now() - pokeAt < 2500 ? heroTaps + 1 : 1; pokeAt = Date.now();
+  if (heroTaps < steps[0].taps) return false;
+  clearTimeout(banterT);
+  var now = steps.filter(function (p) { return p.taps === heroTaps; })[0], av = $('#heroAv');
+  if (!now) { if (heroTaps <= steps[steps.length - 1].taps) bump(av, 'wobble'); return true; }
+  showHero(pokeSpeaker(now), true);
+  if (now.out) {
+    setTimeout(function () { if (current === 'home') bump(av, 'bolt'); }, 1700);
+    setTimeout(function () { heroTaps = 0; if (current === 'home' && av.classList.contains('bolt')) showHero(pokeSpeaker(K.after || now), true); }, 2700);
+  }
+  return true;
 }
 /* ================= resting ================= */
 /* After 20 seconds without a touch the endless animations (host face, background, title, sparkles) each finish the loop
@@ -731,7 +781,7 @@ function show(id) {
   var from = current; current = id;
   if (id === 'home') renderHome();
   if (id === 'levels') { renderLevels(); scrollLevels(from === 'game' && G && G.kind === 'level' ? G.id : firstOpen()); }
-  if (id === 'home') applyUpdate();
+  if (id === 'home') { applyUpdate(); maybeNote(); }
 }
 
 /* ================= self update ================= */
@@ -839,9 +889,24 @@ function elapsed() { return G ? G.elapsed + (G.running ? (Date.now() - G.t0) / 1
 function pauseTimer() { if (G && G.running) { G.elapsed += (Date.now() - G.t0) / 1000; G.running = false; } }
 function resumeTimer() {
   if (!G || G.over || current !== 'game') return;
-  if (document.querySelector('.overlay.active')) return;
+  if (document.querySelector('.overlay.active') || sideways.matches) return;
   if (!G.running) { G.t0 = Date.now(); G.running = true; }
 }
+
+/* a phone held sideways: a page cannot stop the phone from turning, so a screen covers the game until it is turned back.
+   The clock waits. Tablets and computers have the room, so they are left alone. */
+var sideways = window.matchMedia('(orientation: landscape) and (min-aspect-ratio: 3/2) and (max-height: 500px) and (pointer: coarse)');
+function paintTurn() {
+  var on = sideways.matches, T = C.turn, id = T.art || HOST_ART, h = '';
+  if (on) {
+    h = '<div class="turnface">' + (hasArt(id) ? art(id, true) : catHtml(C.cats[0])) + '</div><div class="turnside"><div class="logo">';
+    for (var i = 0; i < T.title.length; i++) h += '<span style="--i:' + i + ';--c:' + candy(i) + '">' + (T.title[i] === ' ' ? '&nbsp;' : esc(T.title[i])) + '</span>';
+    h += '</div><div class="turnrow"><svg class="turnphone" viewBox="0 0 60 100" aria-hidden="true"><rect x="4" y="4" width="52" height="92" rx="11" fill="var(--pink)" stroke="var(--ink)" stroke-width="5"/><rect x="11" y="15" width="38" height="66" rx="4" fill="#fffbe8"/><circle cx="30" cy="89" r="3.4" fill="#fffbe8"/><path d="M20 40 h20 M20 50 h20 M20 60 h20 M23 37 v26 M30 37 v26 M37 37 v26" stroke="#a07bff" stroke-width="2.4" stroke-linecap="round"/></svg><div class="bubble">' + swrap(T.text) + '</div></div></div>';
+  }
+  $('#turn').innerHTML = h; $('#turn').classList.toggle('on', on);
+  if (on) pauseTimer(); else resumeTimer();
+}
+if (sideways.addEventListener) sideways.addEventListener('change', paintTurn); else sideways.addListener(paintTurn);
 
 function showLoading(on) {
   $('#loadingText').innerHTML = (hostOn ? '<div class="hostav" style="width:110px;height:110px;margin:0 auto 12px">' + art(HOST_ART, true) + '</div>' : '') + esc(C.text.loading);
@@ -941,6 +1006,7 @@ function newGame(kind, id, puz, title, restore) {
   say(restore ? 'back' : (kind === 'daily' ? 'daily' : 'start'), undefined, undefined, !restore && kind === 'level' && id === 0);
   if (!restore && lv && lv.starter && puz.starter) starterSay(puz.starter.r * n + puz.starter.c);
   saveCur();
+  planTakeover();
 }
 function ollieSay() {
   if (!hostOn || !RARE.line) return;
@@ -1192,29 +1258,25 @@ function win() {
   } else {
     var ms = C.daily.messages && C.daily.messages.length ? C.daily.messages : [''];
     msg = ms[dayNumber(G.id) % ms.length];
+    streakWon = S.daily[G.id] ? 0 : 1;
     S.daily[G.id] = { t: t, stars: st };
+    var run = streak(); streakWon = streakWon && C.streak.every > 0 && run > 0 && run % C.streak.every === 0 ? run : 0;
   }
+  S.hot = st === 3 ? (S.hot || 0) + 1 : 0;
+  var march = C.parade.every > 0 && S.hot > 0 && S.hot % C.parade.every === 0;
+  if (FORCE && FORCE === String(C.parade.hash).toLowerCase()) { march = true; S.hot = C.parade.every || 10; FORCE = ''; }
   setSlot(G.kind, null); persist(); backup();
   var starsH = '';
   for (var sk = 0; sk < 3; sk++) starsH += '<span class="st' + (sk < st ? '' : ' off') + '" style="--d:' + (0.45 + sk * 0.35) + 's">★</span>';
-  var wt = (C.text.winTitles && C.text.winTitles[st - 1]) || C.text.winTitle;
+  var wt = march ? C.parade.title.replace('{n}', S.hot) : (C.text.winTitles && C.text.winTitles[st - 1]) || C.text.winTitle;
   var h = '<h2>' + esc(wt) + '</h2><div class="stars">' + starsH + '</div>';
   if (img) h += '<img class="winpic" src="' + esc(img) + '" alt="">';
   if (msg) h += '<p>' + swrap(msg) + '</p>';
-  var owedH = '';
   if (hostOn) {
-    var spk = rareSpeaker('win') || eggRoll() || castWin() || speak('win'); winWho = spk && (spk.voice || spk.name);
+    /* one speaker, one line */
+    var all = C.casting.enabled && C.casting.everyoneSpeaks;
+    var spk = rareSpeaker('win') || (all && !FORCE ? silentWin() : eggRoll() || castWin()) || speak('win'); winWho = spk && (spk.voice || spk.name);
     if (spk) h += polaroid(spk.face(), spk.name) + '<div class="bubble up">' + swrap(spk.t) + '</div>';
-    /* everyoneSpeaks: of the guests who never got a turn, one of the rarest says it here; the rest are let go,
-       so the popup never needs scrolling */
-    var left = Object.keys(G.owed || {}).map(function (k) { return C.cats[k]; }).filter(function (c) { return c && !(spk && spk.voice === c.art && spk.name === c.name); });
-    if (left.length) {
-      var top = Math.max.apply(null, left.map(function (c) { return TIERS.indexOf(c.tier); }));
-      var best = left.filter(function (c) { return TIERS.indexOf(c.tier) === top; });
-      var sp = critterSpeaker(best[Math.floor(Math.random() * best.length)]);
-      owedH = '<div class="owed"><div class="face">' + sp.face() + '</div><div class="say">' + whoTag(sp) + swrap(sp.t) + '</div></div>';
-    }
-    G.owed = null;
   } else {
     h += '<div class="catpic">' + catHtml(cat) + '</div><p class="meta">' + esc(C.text.celebrate.replace('{name}', cat.name)) + (cat.line ? '<br>' + esc(cat.line) : '') + '</p>';
   }
@@ -1223,13 +1285,12 @@ function win() {
   } else {
     h += '<button class="btn" id="winHome">OK</button>';
   }
-  $('#winSheet').classList.toggle('hasowed', !!owedH);
-  $('#winSheet').innerHTML = h + owedH;
+  $('#winSheet').innerHTML = h;
   sfx.win(); cannons(); screenFlash(); frameFx('pulse');
   var game = G;
   setTimeout(function () {
     if (G !== game || current !== 'game') return;   /* the player moved on */
-    openOv('ovWin'); confetti('win'); bindWin(isLast); if (winWho) meow(winWho);
+    openOv('ovWin'); confetti('win'); bindWin(isLast); if (winWho) meow(winWho); if (march) parade();
     for (var dk = 0; dk < st; dk++) setTimeout((function (q) { return function () { sfx.ding(q); }; })(dk), 560 + dk * 350);
   }, 2200);  /* long enough to read the host's reaction to the last square */
   if (G.kind === 'level') {
@@ -1246,10 +1307,10 @@ function bindWin(isLast) {
     startLevel(G.id + 1);
   };
   if (lv) lv.onclick = function () { closeOv('ovWin'); show('levels'); };
-  if (hm) hm.onclick = function () { closeOv('ovWin'); show('home'); };
+  if (hm) hm.onclick = function () { closeOv('ovWin'); var run = streakWon; streakWon = 0; if (run) streakNote(run); show('home'); };
 }
 function lose() {
-  pauseTimer(); G.over = true; setSlot(G.kind, null); persist(); sfx.lose();
+  pauseTimer(); G.over = true; S.hot = 0; setSlot(G.kind, null); persist(); sfx.lose();
   $('#loseSheet').innerHTML = '<h2>' + esc(C.text.loseTitle) + '</h2>' + (hostOn ? (function () { var sl = rareSpeaker('lose') || eggRoll() || speak('lose'); loseWho = sl && (sl.voice || sl.name); return sl ? '<div class="catpic wobble" style="width:120px;height:120px">' + sl.face() + '</div><div style="margin:2px 0 8px">' + nameTag(sl) + '</div><div class="bubble up">' + swrap(sl.t) + '</div>' : ''; })() : '') + (C.text.loseText ? '<p>' + esc(C.text.loseText) + '</p>' : '') +
     '<button class="btn" id="loseRetry">' + esc(C.text.retry) + '</button><button class="btn alt" id="loseBack">' + esc(C.text.backToLevels) + '</button>';
   var game = G;
@@ -1263,7 +1324,7 @@ function lose() {
 function restartCurrent() {
   if (G.kind === 'level') startLevel(G.id); else startDaily(G.id);
 }
-/* confetti(inFinale, count): falling icons. inFinale is true on a milestone screen, 'win' on the win popup. */
+/* confetti(inFinale, count): falling icons. inFinale is true on a milestone screen, 'win' on the win popup, 'note' on a note. */
 function confetti(inFinale, count) {
   var set = C.icons.confetti && C.icons.confetti.length ? C.icons.confetti : ['✨'];
   for (var i = 0; i < (count || 30); i++) {
@@ -1272,9 +1333,62 @@ function confetti(inFinale, count) {
     s.style.left = (Math.random() * 100) + 'vw';
     s.style.animationDuration = (2 + Math.random() * 2.2) + 's';
     s.style.animationDelay = (Math.random() * .6) + 's';
-    (inFinale === true ? $('#finale') : inFinale === 'win' ? $('#ovWin') : document.body).appendChild(s);
+    (inFinale === true ? $('#finale') : inFinale === 'win' ? $('#ovWin') : inFinale === 'note' ? $('#ovNote') : document.body).appendChild(s);
     setTimeout((function (x) { return function () { x.remove(); }; })(s), 5200);
   }
+}
+
+/* ================= special events: notes, streaks, the parade, the takeover ================= */
+var noteOpen = null, streakWon = 0;
+function openNote(d, n, done) {
+  var put = function (t) { if (Array.isArray(t)) t = t.length ? t[(n ? n / (C.streak.every || 1) - 1 : 0) % t.length] || t[0] : ''; return String(t || '').replace(/\{n\}/g, n || ''); };
+  $('#noteSheet').innerHTML = '<h2>' + esc(put(d.title)) + '</h2>' + (d.art ? '<div class="notepic">' + art(d.art, true) + '</div>' : '') + (d.name ? '<span class="nm">' + esc(d.name) + '</span>' : '') +
+    '<div class="bubble up">' + swrap(put(d.text)) + '</div><button class="btn" id="noteOk">' + esc(d.button || 'OK') + '</button>';
+  noteOpen = d; openOv('ovNote'); confetti('note');
+  $('#noteOk').onclick = function () { noteOpen = null; if (done) done(); closeOv('ovNote'); sfx.win(); cannons(); applyUpdate(); };
+}
+function mothersDay(d) { return d.getMonth() === 4 && d.getDay() === 0 && d.getDate() > 7 && d.getDate() < 15; }   /* the second Sunday of May */
+function noteSeen(d) { return d.id + (d.on ? '-' + new Date().getFullYear() : ''); }
+function noteDue(d) {
+  var now = new Date(), day = dateKey(now);
+  if ((S.seen || {})[noteSeen(d)] || (d.from && day < d.from) || (d.until && day > d.until)) return false;
+  return !d.on || (d.on === 'mothersday' ? mothersDay(now) : day.slice(5) === d.on);
+}
+/* a note waits for the home screen, and counts as seen once its button is tapped */
+function maybeNote() {
+  if (current !== 'home' || noteOpen || document.querySelector('.overlay.active')) return;
+  var d = (C.notes || []).filter(noteDue)[0]; if (!d) return;
+  openNote(d, 0, function () { (S.seen = S.seen || {})[noteSeen(d)] = 1; persist(); backup(); });
+}
+function streakNote(n) { openNote(C.streak, n); sfx.win(); }
+/* the critters march across the bottom of the screen. Taps go through them. */
+function parade() {
+  var list = seededShuffle(C.cats.slice(), 'parade|' + S.hot).slice(0, 14), el = $('#parade');
+  el.innerHTML = '<div class="track">' + list.map(function (c, i) { return '<span style="--i:' + i + '">' + catHtml(c) + '</span>'; }).join('') + '</div>';
+  el.classList.add('on');
+  setTimeout(function () { el.classList.remove('on'); el.innerHTML = ''; }, 11000);
+}
+var takeT = 0;
+function planTakeover() {
+  clearTimeout(takeT); $('#takeover').innerHTML = '';
+  var T = C.takeover; if (!hostOn || !T.enabled || !T.lines.length) return;
+  var forced = FORCE && FORCE === String(T.hash).toLowerCase();
+  if (forced) FORCE = ''; else if (Math.random() > T.chance) return;
+  var game = G;
+  (function wait(ms) {
+    takeT = setTimeout(function () {
+      if (G !== game || current !== 'game' || G.over) return;
+      if (document.hidden || sideways.matches || document.querySelector('.overlay.active') || Date.now() < (G.hold || 0)) { wait(4000); return; }
+      takeover();
+    }, ms);
+  })(forced ? 3000 : 12000 + Math.random() * 30000);
+}
+function takeover() {
+  var T = C.takeover, el = $('#takeover');
+  el.innerHTML = '<div class="taker"><div class="bubble">' + swrap(nextLine({ art: 'takeover', lines: T.lines })) + '</div><div class="takeface">' + art(T.art, true) + '</div></div>';
+  meow(T.art || T.name); frameFx('shakeb'); lastAct = Date.now();
+  setTimeout(function () { if (el.firstChild) meow(T.art || T.name); }, 900);
+  setTimeout(function () { el.innerHTML = ''; }, 4300);
 }
 
 /* finale */
@@ -1301,7 +1415,7 @@ function openFinale(n, won) {
   var who = special ? (def.name || '') : '';
   var quote = def.quote;
   if (Array.isArray(quote)) quote = quote.length ? quote[Math.floor(Math.random() * quote.length)] : '';
-  $('#finaleSay').innerHTML = swrap(quote || '');
+  $('#finaleSay').innerHTML = swrap((quote || '').replace(/\{n\}/g, finaleN));
   $('#finaleWho').innerHTML = who ? '<span class="nm">' + esc(who) + '</span>' : '';
   $('#finaleSub').textContent = (def.sub || '').replace('{n}', finaleN);
   $('#finaleMore').innerHTML = swrap(def.more || '');
@@ -1393,7 +1507,7 @@ function renderSettings() {
   };
   $('#tgReset').onclick = function () {
     if (!resetArmed) { resetArmed = true; renderSettings(); return; }
-    S.done = {}; S.daily = {}; S.cur = S.curDay = null; S.bank = 0; delete S.said; G = null; persist(); backup();
+    S.done = {}; S.daily = {}; S.cur = S.curDay = null; S.bank = 0; S.hot = 0; delete S.said; delete S.seen; G = null; persist(); backup();
     closeOv('ovSettings'); show('home');
   };
   $('#setOk').onclick = function () { closeOv('ovSettings'); };
@@ -1401,7 +1515,7 @@ function renderSettings() {
 
 /* ================= wiring ================= */
 $('#btnPlay').onclick = function () { actx(); show('levels'); };
-$('#heroAv').onclick = function () { actx(); heroSay(true); };
+$('#heroAv').onclick = function () { actx(); if (!poke()) heroSay(true); };
 $('#btnDaily').onclick = function () { actx(); var d = dateKey(); startDaily(d, savedDay(d)); };
 $('#btnContinue').onclick = function () {
   actx();
@@ -1512,13 +1626,18 @@ $('#btnRestart').onclick = function () {
   if (G && !G.over) { setSlot(G.kind, null); restartCurrent(); }
 };
 document.addEventListener('visibilitychange', function () {
-  if (document.hidden) { saveCur(); pauseTimer(); sleepAudio(); } else { wake(); resumeTimer(); if (current === 'home') paintHome(); checkUpdate(); }
+  if (document.hidden) { saveCur(); pauseTimer(); sleepAudio(); } else { wake(); resumeTimer(); if (current === 'home') { paintHome(); maybeNote(); } checkUpdate(); }
 });
 ['gesturestart', 'gesturechange'].forEach(function (ev) { document.addEventListener(ev, function (e) { e.preventDefault(); }); });
 document.addEventListener('contextmenu', function (e) { if (e.target.tagName !== 'TEXTAREA') e.preventDefault(); });
 
 document.addEventListener('click', function (e) { if (e.target.closest && e.target.closest('.btn, .lv, .iconbtn')) sfx.tap(); });
-show('home');
+if (FORCE) {
+  var fn = (C.notes || []).filter(function (m) { return String(m.hash || '').toLowerCase() === FORCE; })[0];
+  if (fn) { FORCE = ''; openNote(fn); }
+  else if (C.streak.every > 0 && FORCE === String(C.streak.hash).toLowerCase()) { FORCE = ''; openNote(C.streak, C.streak.every); }
+}
+show('home'); paintTurn();
 /* ask the phone not to clear the save when it is short on space */
 try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function () { }); } catch (e) { }
 checkUpdate();

@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.18.0 (2026-12-22)
+
+For every game:
+
+- A phone held sideways shows a "Turn me back!" screen over the game, and the clock waits. Tablets and computers are left alone. `turn` sets its drawing and words.
+- The win screen has one speaker and one line. The second message from 1.16 is gone.
+
+Optional, all off unless a game sets them:
+
+- With `casting.everyoneSpeaks`, the win screen goes to a rare critter who never spoke that round, else a good one who never spoke, else the hosts. `winChance` and `cameos` no longer decide it in those games (cameos still visit the lose screen).
+- `host.lines.found` and guest `lines.found`: reactions to finding a critter, with `{name}` for who it was, mixed in with `place`.
+- `sceneLabels`: a few faint words over a background.
+- `notes`: a popup on the front screen, once ever or once a year on a day. `streak`: a popup after every N dailies in a row. `parade`: critters march past after every N rounds in a row with three stars. `takeover`: someone barges across the screen mid round. `host.poke`: the host loses patience when poked.
+- `{n}` in a milestone quote is the level count.
+- Reset progress also clears seen notes and the three star count.
+- Eight new checks in `tests/run.js` (48 in all).
+
 ## 1.17.0 (2026-12-22)
 
 Battery, sound and upkeep, for every game with no options. Nothing about the puzzles, rules or saves changes.

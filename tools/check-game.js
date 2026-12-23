@@ -11,14 +11,15 @@ function engineDefaults() {
   return vm.runInNewContext('var DEFAULT_LEVELS = [];' + src.slice(a, b + 3) + 'DEFAULTS');
 }
 // settings that are real but have no default. A key ending in * means "anything goes below here".
-const EXTRA = { theme: ['dark', 'mode', 'floaters', 'bubbleOpacity'], host: ['rueChance'], rare: ['winLines', 'loseLines'], casting: ['everyoneSpeaks'], '': ['milestones', 'levels'] };
-const OPEN = ['host.lines', 'casting.mix', 'audio.voices', 'theme.dark'];
+const EXTRA = { theme: ['dark', 'mode', 'floaters', 'bubbleOpacity'], host: ['rueChance', 'poke'], rare: ['winLines', 'loseLines'], casting: ['everyoneSpeaks'], '': ['milestones', 'levels'] };
+const OPEN = ['sceneLabels', 'host.poke', 'host.lines', 'casting.mix', 'audio.voices', 'theme.dark'];
 const CAT = ['name', 'art', 'color', 'image', 'sound', 'line', 'tier', 'places', 'lines', 'winLines', 'talkArt'];
 const CAMEO = ['name', 'art', 'image', 'chance', 'hash', 'line', 'places'];
 const GUEST = ['name', 'art', 'images', 'lines', 'weight'];
 const MILE = ['every', 'offset', 'hash', 'art', 'name', 'buttonLabel', 'title', 'sub', 'quote', 'more', 'playOn'];
+const NOTE = ['id', 'hash', 'art', 'name', 'title', 'text', 'button', 'from', 'until', 'on'], POKE = ['taps', 'name', 'art', 'line', 'out'];
 const LEVEL = ['size', 'starter', 'maxTier', 'title', 'message', 'image'];
-const MOMENTS = ['welcome', 'start', 'daily', 'back', 'place', 'mark', 'wrong', 'hint', 'undo', 'idle', 'win', 'lose'];
+const MOMENTS = ['welcome', 'start', 'daily', 'back', 'place', 'found', 'mark', 'wrong', 'hint', 'undo', 'idle', 'win', 'lose'];
 const TIERS = ['always', 'fave', 'good', 'rare'], STYLES = ['meow', 'bark', 'squawk', 'chirp', 'squeak'];
 
 exports.checkGame = function (dir, tweak) {
@@ -77,6 +78,12 @@ exports.checkGame = function (dir, tweak) {
   const R = C.rare || {}; if (R.enabled) { if (!R.art && !R.image) bad('rare is on but has no art'); art(R.art, 'rare'); file(R.image, 'rare'); }
   list(C.milestones).forEach((m) => { const who = 'milestone ' + (m.hash || m.every); keys(m, MILE, who); art(m.art, who); if (!(m.every > 0)) bad(who + ': every must be a number above 0'); if (m.offset >= m.every) bad(who + ': offset must be smaller than every, or it never happens'); });
   if (C.finale) art(C.finale.art, 'finale');
+  // special events
+  list(C.notes).forEach((n) => { const who = 'note ' + n.id; keys(n, NOTE, who); art(n.art, who); if (!n.id) bad('a note has no id, so it would show every time'); if (!n.title || !n.text) bad(who + ' needs a title and a text'); if (n.on && n.on !== 'mothersday' && !/^\d\d-\d\d$/.test(n.on)) bad(who + ': on must look like "07-09", or be "mothersday"'); ['from', 'until'].forEach((k) => { if (n[k] && !/^\d{4}-\d\d-\d\d$/.test(n[k])) bad(who + ': ' + k + ' must look like "2026-12-25"'); }); });
+  if (is(H.poke)) { list(H.poke.steps).forEach((p) => { keys(p, POKE, 'host.poke'); art(p.art, 'host.poke'); if (!(p.taps > 0) || !p.line) bad('host.poke: every step needs taps and a line'); }); if (H.poke.after) art(H.poke.after.art, 'host.poke.after'); }
+  if (C.streak) art(C.streak.art, 'streak'); if (C.turn) art(C.turn.art, 'turn');
+  if (C.takeover && C.takeover.enabled) { art(C.takeover.art, 'takeover'); if (!list(C.takeover.lines).length) bad('the takeover is on but has no lines'); }
+  for (const s in C.sceneLabels || {}) if (scenes.indexOf(s) < 0) bad('sceneLabels: no scene called "' + s + '"' + near(s, scenes));
   const V = (C.audio && C.audio.voices) || {}; for (const k in V) { if (V[k].style && STYLES.indexOf(V[k].style) < 0) bad('voice ' + k + ': style "' + V[k].style + '" is not one of ' + STYLES.join(', ')); ['f', 'd', 'g'].forEach((x) => { if (!(V[k][x] > 0)) bad('voice ' + k + ': ' + x + ' must be a number above 0'); }); }
 
   // boards
@@ -90,7 +97,7 @@ exports.checkGame = function (dir, tweak) {
   [...page.matchAll(/(?:href|src)="(assets\/[^"]+)"/g)].forEach((m) => file(m[1], 'index.html'));
 
   // test hashes must not collide
-  const seen = {}; list(C.cameos).map((c) => [c.hash || c.name, 'cameo ' + c.name]).concat(R.enabled ? [[R.hash, 'rare']] : [], C.finale ? [[C.finale.hash, 'finale']] : [], list(C.milestones).map((m) => [m.hash, 'milestone ' + m.every])).forEach(([h, who]) => { if (!h) return; h = String(h).toLowerCase(); if (seen[h]) bad('the test hash #' + h + ' is used by both ' + seen[h] + ' and ' + who); seen[h] = who; });
+  const seen = {}; list(C.cameos).map((c) => [c.hash || c.name, 'cameo ' + c.name]).concat(R.enabled ? [[R.hash, 'rare']] : [], C.finale ? [[C.finale.hash, 'finale']] : [], list(C.milestones).map((m) => [m.hash, 'milestone ' + m.every]), list(C.notes).map((n) => [n.hash, 'note ' + n.id])).forEach(([h, who]) => { if (!h) return; h = String(h).toLowerCase(); if (seen[h]) bad('the test hash #' + h + ' is used by both ' + seen[h] + ' and ' + who); seen[h] = who; });
 
   // stamps in index.html, and dashes
   own.forEach((m) => { if (m[2] !== String(C.build)) bad('index.html loads ' + m[1] + ' as ' + (m[2] || 'no version') + ', but build is ' + C.build + '. Run tools/stamp.sh'); });

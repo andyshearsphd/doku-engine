@@ -78,8 +78,12 @@
   <div class="overlay" id="ovLose"><div class="sheet" id="loseSheet"></div></div>
   <div class="overlay" id="ovHelp"><div class="sheet" id="helpSheet"></div></div>
   <div class="overlay" id="ovSettings"><div class="sheet" id="settingsSheet"></div></div>
+  <div class="overlay" id="ovNote"><div class="sheet" id="noteSheet"></div></div>
   <div class="overlay" id="loading"><div id="loadingText"></div></div>
+  <div id="takeover" aria-hidden="true"></div>
+  <div id="parade" aria-hidden="true"></div>
   <div id="toast" role="status"></div>
+  <div id="turn"></div>
 </div>
 `);
 })();

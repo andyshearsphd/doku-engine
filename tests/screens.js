@@ -39,9 +39,10 @@ async function compare(a, b) {
   });
   await new Promise((r) => srv.listen(0, '127.0.0.1', r));
   const base = 'http://127.0.0.1:' + srv.address().port, br = await launch(), errs = [];
-  async function fresh(hash) {
+  async function fresh(hash, events) {
     const ctx = await br.newContext({ viewport: { width: 402, height: 874 }, hasTouch: true, isMobile: true });
     await ctx.addInitScript(SEED);
+    if (!events) await ctx.route((u) => u.pathname.endsWith('/config.js'), async (r) => { try { const x = await r.fetch(); await r.fulfill({ response: x, body: (await x.text()) + ';CONFIG.notes=[];CONFIG.takeover={enabled:false};' }); } catch (e) { /* the page closed meanwhile */ } });
     const page = await ctx.newPage(); page.on('pageerror', (e) => errs.push(String(e)));
     await page.goto(base + '/index.html' + (hash ? '#' + hash : ''), { waitUntil: 'load' }); await wait(500);
     return { ctx, page, tap: (s) => page.tap(s, { force: true }), shot: (n) => page.screenshot({ path: path.join(out, n.replace(/[^\w.-]/g, '_') + '.png'), animations: 'disabled' }) };
@@ -68,6 +69,8 @@ async function compare(a, b) {
   for (const c of (C.cameos || []).slice(0, 2)) { const h = c.hash || c.name; g = await fresh(h); await solve(g, await level1(g)); await popup(g, 'ovWin'); await g.shot('10-cameo-' + h); await g.ctx.close(); }
   if (C.rare && C.rare.enabled) { g = await fresh(C.rare.hash); right = await level1(g); for (const i of right) if (!(await isCat(g, i))) { await dbl(g, i); break; } await wait(1500); await g.shot('11-rare'); await g.ctx.close(); }
   for (const m of [C.finale].concat(C.milestones || [])) if (m && m.hash) { g = await fresh(m.hash); await wait(1000); await g.page.evaluate(() => document.querySelectorAll('.confetti,.piece').forEach((x) => { x.style.display = 'none'; })); await g.shot('12-milestone-' + m.hash); await g.ctx.close(); }
+  for (const n of (C.notes || []).concat(C.streak && C.streak.every ? [C.streak] : [])) if (n.hash) { g = await fresh(n.hash, true); await wait(3000); await g.shot('13-note-' + n.hash); await g.ctx.close(); }
+  g = await fresh(); await g.page.setViewportSize({ width: 844, height: 390 }); await wait(400); await g.shot('14-sideways'); await g.ctx.close();
   console.log(fs.readdirSync(out).length + ' pictures in ' + out + ', script errors: ' + JSON.stringify(errs));
   await br.close(); srv.close(); process.exit(errs.length ? 1 : 0);
 })();

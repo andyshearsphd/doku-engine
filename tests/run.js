@@ -20,15 +20,15 @@ const rounds = (n) => { const d = {}; for (let i = 0; i < n; i++) d[i] = { t: 60
 const saveOf = (o) => JSON.stringify(Object.assign({ done: {}, daily: {}, bank: 0, sound: true, auto: false, patterns: false, cur: null }, o));
 
 let br, base;
-// open a game. o: save (text put in storage before the first load), extra (code added after config.js), after (code added after critters.js), reduce (Reduce Motion)
+// open a game. The game's own notes and takeover are off unless o.events is true. o: save (text put in storage before the first load), extra (code added after config.js), after (code added after critters.js), reduce (Reduce Motion)
 async function open(o = {}) {
   const ctx = await br.newContext({ viewport: { width: 402, height: 874 }, hasTouch: true, isMobile: true, reducedMotion: o.reduce ? 'reduce' : 'no-preference' });
   const page = await ctx.newPage();
   const errs = []; page.on('pageerror', (e) => errs.push(String(e)));
-  const add = (file, code) => ctx.route((u) => u.pathname.endsWith('/' + file), async (r) => { const res = await r.fetch(); await r.fulfill({ response: res, body: (await res.text()) + '\n' + code }); });
+  const add = (file, code) => ctx.route((u) => u.pathname.endsWith('/' + file), async (r) => { try { const res = await r.fetch(); await r.fulfill({ response: res, body: (await res.text()) + '\n' + code }); } catch (e) { /* the page closed meanwhile */ } });
   // remember every puzzle the page makes, so a check can know the answer of the one on screen
   await add('engine.js', ';(function(){var g=Engine.generate;window.__puz=[];Engine.generate=function(n,o){if(window.__break)throw new Error("made to fail");var p=g(n,o);window.__puz.push(p);return p}})();');
-  if (o.extra) await add('config.js', o.extra);
+  await add('config.js', (o.events ? '' : ';CONFIG.notes=[];CONFIG.takeover={enabled:false};') + (o.extra || ''));
   if (o.after) await add('critters.js', o.after);
   if (o.save !== undefined) await ctx.addInitScript(([k, v]) => { if (!sessionStorage.getItem('seeded')) { sessionStorage.setItem('seeded', '1'); localStorage.setItem(k, v); } }, [SKEY, o.save]);
   if (o.init) await ctx.addInitScript(o.init);
@@ -305,16 +305,70 @@ check('settings in config.js: autoMarks, hints and finale.every are followed', a
   eq([await shown(0, 120), await shown(20, 45), await shown(100, 120), await shown(100, 99)], [0, 40, 100, 0], 'milestone button');
 });
 
-check('casting: everyoneSpeaks gives hosts a say and every quiet guest a turn', async () => {
-  if (fs.readFileSync(path.join(dir, 'engine/doku.js'), 'utf8').indexOf('everyoneSpeaks') < 0) return 'skipped: this game is on an engine without it';
-  const extra = ';CONFIG.casting=Object.assign({},CONFIG.casting,{enabled:true,everyoneSpeaks:true,placeChance:0,winChance:0,mix:{}});CONFIG.cats=[1,2,3,4,5,6,7,8,9,10,11,12].map(function(i){return{name:"G"+i,art:"g"+i,lines:["guest "+i]}});CONFIG.rules.lives=0;';
-  const g = await open({ extra }); await g.openLevels(); await g.level(0);
+const SPEAK = (tier) => ';CONFIG.casting=Object.assign({},CONFIG.casting,{enabled:true,everyoneSpeaks:true,placeChance:0,winChance:1,mix:{}});CONFIG.cameos=[];CONFIG.cats=[1,2,3,4,5,6,7,8,9,10,11,12].map(function(i){return{name:"G"+i,art:"g"+i,tier:' + tier + ',lines:["guest "+i]}});CONFIG.rules.lives=0;';
+const winText = (g) => g.page.evaluate(() => [...document.querySelectorAll('#winSheet .bubble')].map((x) => x.textContent.replace(/\u00a0/g, ' ')));
+check('casting: a quiet guest takes the next miss', async () => {
+  const g = await open({ extra: SPEAK('"good"') }); await g.openLevels(); await g.level(0);
   await g.clicks([g.right[0], g.right[0]]); await wait(60); ok((await g.text('#hostSay')).indexOf('guest ') !== 0, 'a quiet guest spoke anyway');
-  await g.clicks([g.wrong[1], g.wrong[1]]); await wait(60); ok((await g.text('#hostSay')).indexOf('guest ') === 0, 'the quiet guest did not take the miss');
-  await g.place(0); await wait(1800);
-  eq(await g.page.evaluate(() => document.querySelectorAll('#winSheet .owed').length), 1, 'guests on the win screen');
-  eq(await g.page.evaluate(() => { const s = document.querySelector('#winSheet'); return s.scrollHeight - s.clientHeight; }), 0, 'pixels of scrolling on the win screen');
-  eq(g.errs, [], 'script errors');
+  await g.clicks([g.wrong[1], g.wrong[1]]); await wait(60); ok((await g.text('#hostSay')).indexOf('guest ') === 0, 'the quiet guest did not take the miss'); eq(g.errs, [], 'script errors');
+});
+check('win: one line only, from a silent rare critter, then a silent good one, then the hosts', async () => {
+  for (const [tier, want] of [['i%4===0?"rare":"good"', /^guest (4|8|12)$/], ['i%4===0?"fave":"good"', /^guest (?!4$|8$|12$)\d+$/], ['"fave"', /^(?!guest)/]]) {
+    const g = await open({ extra: SPEAK(tier) + 'CONFIG.levels=[{size:8,starter:false,maxTier:2}];' }); await g.openLevels(); await g.level(0);
+    await g.place(0); await wait(1500); const t = await winText(g); ok(t.length === 1 || (!t.length && !(CFG.host && CFG.host.enabled)), 'lines on the win screen: ' + JSON.stringify(t));
+    if (t.length) ok(want.test(t[0]), 'with tiers ' + tier + ' the win screen said ' + t[0]);
+    eq(await g.page.evaluate(() => { const s = document.querySelector('#winSheet'); return s.scrollHeight - s.clientHeight; }), 0, 'pixels of scrolling on the win screen'); eq(g.errs, [], 'script errors'); await g.ctx.close();
+  }
+});
+check('hosts: a line for a find can name the critter', async () => {
+  const g = await open({ extra: SPEAK('"good"') + 'CONFIG.host=Object.assign({},CONFIG.host,{enabled:true,duo:{enabled:false},guests:[],lines:{place:["plain"],found:["oh, {name}"]}});CONFIG.levels=[{size:8,starter:false,maxTier:2}];' }); await g.openLevels(); await g.level(0);
+  const heard = []; for (const i of g.right.slice(0, -1)) { await g.clicks([i, i]); await wait(30); heard.push((await g.text('#hostSay')).replace(/\u00a0/g, ' ')); }
+  ok(heard.some((x) => /^oh, G\d+$/.test(x)), 'no name in ' + JSON.stringify(heard)); ok(!heard.some((x) => x.includes('{')), 'a bare {name} was shown'); eq(g.errs, [], 'script errors');
+});
+
+/* ---------- special events ---------- */
+check('sideways: a phone held sideways is covered and the clock waits', async () => {
+  const g = await open(); await g.openLevels(); await g.level(0); const on = () => g.page.evaluate(() => getComputedStyle(document.querySelector('#turn')).display !== 'none');
+  const time = async () => { await g.hide(true); await g.hide(false); return (await g.save()).cur.elapsed; };
+  eq(await on(), false, 'covered while upright');
+  for (const [w, h] of [[844, 390], [667, 331], [568, 320]]) { await g.page.setViewportSize({ width: w, height: h }); await wait(150); eq(await on(), true, 'covered at ' + w + ' by ' + h); const over = await g.page.evaluate(() => [...document.querySelectorAll('#turn .logo, #turn .bubble, #turn .turnface')].some((e) => { const r = e.getBoundingClientRect(); return r.left < 0 || r.top < 0 || r.right > innerWidth + 1 || r.bottom > innerHeight + 1; })); eq(over, false, 'something is cut off at ' + w + ' by ' + h); }
+  const a = await time(); await wait(1200); ok(await time() - a < .2, 'the clock ran while sideways');
+  await g.page.setViewportSize({ width: 402, height: 874 }); await wait(150); eq(await on(), false, 'still covered after turning back'); await wait(600); ok(await time() - a > .4, 'the clock did not start again');
+  await g.page.setViewportSize({ width: 1180, height: 820 }); await wait(100); eq(await on(), false, 'a tablet is covered'); eq(g.errs, [], 'script errors');
+});
+const NOTE = (o) => ';CONFIG.takeover={enabled:false};CONFIG.notes=[' + JSON.stringify(Object.assign({ id: 'n1', title: 'Hi', text: 'A note' }, o)) + '];';
+const popup = (g) => g.view().then((v) => v.popup);
+check('notes: shown until the button is tapped, then never again', async () => {
+  const g = await open({ events: true, extra: NOTE({}) }); eq(await popup(g), 'ovNote', 'on the first visit'); await g.page.reload(); await wait(250); eq(await popup(g), 'ovNote', 'after leaving without tapping the button');
+  await g.tap('#noteOk'); await wait(100); eq(await popup(g), '', 'after the button'); await g.page.reload(); await wait(250); eq(await popup(g), '', 'on the next visit'); eq(g.errs, [], 'script errors');
+});
+check('notes: a day of the year, Mother\'s Day, and the from and until dates', async () => {
+  const at = (iso) => `(function(){var D=Date,off=new D('${iso}T10:00:00').getTime()-D.now();window.Date=class extends D{constructor(...a){if(a.length)super(...a);else super(D.now()+off)}static now(){return D.now()+off}}})();`;
+  for (const [o, day, want] of [[{ on: '07-09' }, '2027-07-09', 1], [{ on: '07-09' }, '2027-07-10', 0], [{ on: 'mothersday' }, '2027-05-09', 1], [{ on: 'mothersday' }, '2027-05-02', 0], [{ on: 'mothersday' }, '2028-05-14', 1], [{ until: '2027-01-31' }, '2027-01-31', 1], [{ until: '2027-01-31' }, '2027-02-01', 0], [{ from: '2026-12-25' }, '2026-12-24', 0]]) {
+    const g = await open({ events: true, extra: NOTE(o), init: at(day) }); eq(await popup(g), want ? 'ovNote' : '', JSON.stringify(o) + ' on ' + day); await g.ctx.close();
+  }
+  const g = await open({ events: true, extra: NOTE({ on: '07-09' }), init: at('2027-07-09'), save: saveOf({ seen: { 'n1-2026': 1 } }) }); eq(await popup(g), 'ovNote', 'a year later');
+});
+check('streak: a note after every seventh daily in a row, and only then', async () => {
+  for (const [before, want] of [[6, 'ovNote'], [5, ''], [13, 'ovNote']]) {
+    const daily = {}, d = new Date(); for (let k = 0; k < before; k++) { d.setDate(d.getDate() - 1); daily[d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0')] = { t: 60, stars: 3 }; }
+    const g = await open({ extra: ';CONFIG.streak={every:7,title:"{n} days",text:["one","two"]};', save: saveOf({ daily }) }); await g.tap('#btnDaily'); await g.page.waitForFunction(() => document.querySelector('#game').classList.contains('active')); await wait(200);
+    g.right = await g.page.evaluate(() => { const p = window.__puz[window.__puz.length - 1]; return p.sol.map((c, r) => r * p.n + c); }); await g.place(0); await g.page.waitForSelector('#ovWin.active', { timeout: 6000 }); await g.page.evaluate(() => document.querySelector('#winHome').click()); await wait(150);
+    eq(await popup(g), want, 'after day ' + (before + 1)); if (want) eq(await g.text('#noteSheet h2'), (before + 1) + ' days', 'the title'); eq(g.errs, [], 'script errors'); await g.ctx.close();
+  }
+});
+check('parade: after every tenth round in a row with three stars, and a slip starts the count over', async () => {
+  const on = (g) => g.page.evaluate(() => document.querySelector('#parade').classList.contains('on')), extra = ';CONFIG.parade={every:10,title:"{n} in a row"};';
+  const g = await open({ extra, save: saveOf({ hot: 9 }) }); await g.openLevels(); await g.level(0); await g.place(0); await g.page.waitForSelector('#ovWin.active', { timeout: 6000 }); eq(await on(g), true, 'the parade on the tenth'); eq(await g.text('#winSheet h2'), '10 in a row', 'the title'); eq((await g.save()).hot, 10, 'the count'); eq(g.errs, [], 'script errors'); await g.ctx.close();
+  const h = await open({ extra, save: saveOf({ hot: 9 }) }); await h.openLevels(); await h.level(0); await h.clicks([h.wrong[0], h.wrong[0]]); await wait(50); await h.place(0); await h.page.waitForSelector('#ovWin.active', { timeout: 6000 }); eq(await on(h), false, 'a parade after a slip'); eq((await h.save()).hot, 0, 'the count after a slip');
+});
+check('poke and takeover: the host loses patience, and a takeover lets taps through', async () => {
+  const a = (CFG.host && CFG.host.art) || '';
+  const g = await open({ extra: ';CONFIG.host=Object.assign({},CONFIG.host,{enabled:true,poke:{steps:[{taps:3,line:"one"},{taps:5,line:"two",out:true}],after:{line:"three"}}});' });
+  const poke = async (n) => { for (let k = 0; k < n; k++) { await g.page.evaluate(() => document.querySelector('#heroAv').click()); await wait(40); } return g.text('#heroSay'); };
+  await poke(2); eq([await poke(1), await poke(1), await poke(1)], ['one', 'one', 'two'], 'what the host said'); await wait(2900); eq(await g.text('#heroSay'), 'three', 'who came next'); eq(g.errs, [], 'script errors'); await g.ctx.close();
+  const t = await open({ hash: '#takeover', extra: ';CONFIG.host=Object.assign({},CONFIG.host,{enabled:true});CONFIG.takeover={enabled:true,name:"X",art:"' + a + '",chance:0,hash:"takeover",lines:["boo"]};' }); await t.openLevels(); await t.level(0); await t.page.waitForSelector('#takeover .taker', { timeout: 9000 }); await wait(700);
+  const i = t.wrong[t.wrong.length - 1], hit = await t.page.evaluate((i) => { const r = document.querySelector('#board').children[i].getBoundingClientRect(), e = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!e.closest('#board'); }, i); eq(hit, true, 'taps reach the board'); await t.page.waitForFunction(() => !document.querySelector('#takeover').firstChild, null, { timeout: 6000 }); eq(t.errs, [], 'script errors');
 });
 
 /* ---------- battery, sound and speed ---------- */
