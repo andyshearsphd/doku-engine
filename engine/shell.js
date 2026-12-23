@@ -71,7 +71,7 @@
       <div style="width:44px"></div>
     </div>
     <div class="sub" id="albumSub"></div>
-    <button class="btn small hidden" id="btnGrand"></button>
+    <div class="replays"><button class="btn small hidden" id="btnGrand"></button><button class="btn small hidden" id="btnShow"></button></div>
     <div id="albumGrid"></div>
   </section>
   <section id="finale" class="screen">

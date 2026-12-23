@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.23.0 (2026-12-23)
+
+- `show` on a milestone (none by default): a roast called by two hosts with guests at the microphone, then a letter with a photo, then a credit roll of everyone, all before the milestone's own screen. Any part can be left out. It counts as seen only at the end, and the album page can replay it. A tap moves the roast along.
+- `tools/check-game.js` checks the show, and says if anyone is missing from the credits or listed twice. One new check in `tests/run.js` (59 in all).
+
 ## 1.22.0 (2026-12-23)
 
 - `album.groups` (off unless a game sets it): the album page in titled sections, alphabetical inside each one. A critter joins a section with `group`.

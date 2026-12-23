@@ -60,6 +60,12 @@ var DEFAULTS = {
     every: 100, hash: 'finale', buttonLabel: 'A little something', title: 'You Won!',
     sub: '(or at least you beat {n} levels)', quote: '', more: '', playOn: 'Play on', art: '', name: ''
   },
+  /* a milestone may have a show, which comes before its screen: a roast, then a letter with a photo, then the credits. Any part can be left out.
+     show: { replay, roast: { title, skip, end, desk: [{name, art}, {name, art}], script: [{name, art, line, soft}] },
+             note: { title, photo, text, button }, credits: { title, skip, end, roll: [{role, who, name}], last: {role, name, photo} } }
+     In the script, a line with an art that is not at the desk is a guest who steps up to the microphone. soft: true means no drum
+     after it. In the roll, who is a drawing id or a party's id, and name replaces the critter's own name. replay is the button on
+     the album page once the show has been seen. */
   milestones: [],
   /* notes: a popup on the home screen. Each one: { id, hash, art, name, title, text, button, from, until, on }.
      With no "on" it shows once, the first time the game is opened (between the dates from and until, if set).
@@ -1420,8 +1426,8 @@ function rescueNote(after, real) {
 /* done runs before the note closes (to save that it was seen), after runs once it has closed */
 function openNote(d, n, done, gift, after) {
   var put = function (t) { if (Array.isArray(t)) t = t.length ? t[(n ? n / (C.streak.every || 1) - 1 : 0) % t.length] || t[0] : ''; return String(t || '').replace(/\{n\}/g, n || ''); };
-  $('#noteSheet').innerHTML = '<h2>' + esc(put(d.title)) + '</h2>' + (d.art ? '<div class="notepic">' + art(d.art, true) + '</div>' : '') + (d.name ? '<span class="nm">' + esc(d.name) + '</span>' : '') +
-    '<div class="bubble up">' + swrap(put(d.text)) + '</div>' + giftHtml(gift || d.gift) + '<button class="btn" id="noteOk">' + esc(d.button || 'OK') + '</button>';
+  $('#noteSheet').innerHTML = '<h2>' + esc(put(d.title)) + '</h2>' + (d.art ? '<div class="notepic">' + art(d.art, true) + '</div>' : '') + (d.photo ? '<div class="snapshot"><img src="' + esc(d.photo) + '" alt="" draggable="false"></div>' : '') + (d.name ? '<span class="nm">' + esc(d.name) + '</span>' : '') +
+    (d.photo ? '<div class="letter">' + String(d.text || '').split('\n').map(function (p) { return '<p>' + esc(p) + '</p>'; }).join('') + '</div>' : '<div class="bubble up">' + swrap(put(d.text)) + '</div>') + giftHtml(gift || d.gift) + '<button class="btn" id="noteOk">' + esc(d.button || 'OK') + '</button>';
   noteOpen = d; openOv('ovNote'); confetti('note');
   $('#noteOk').onclick = function () { noteOpen = null; if (done) done(); closeOv('ovNote'); sfx.win(); cannons(); if (after) after(); else applyUpdate(); };
 }
@@ -1472,6 +1478,7 @@ function renderAlbum() {
   $('#albumTitle').textContent = C.album.title;
   $('#albumSub').textContent = C.album.text.replace('{n}', albumCount()).replace('{all}', C.cats.length);
   $('#btnGrand').textContent = (C.album.parade || {}).replay || ''; $('#btnGrand').classList.toggle('hidden', !C.album.parade || albumCount() < C.cats.length);
+  $('#btnShow').textContent = seenShow() ? seenShow().show.replay : ''; $('#btnShow').classList.toggle('hidden', !seenShow());
   function snap(k) {
     var c = C.cats[k], on = m[catKey(c)];
     return '<button class="snap' + (on ? '' : ' unmet') + '" data-k="' + k + '" style="--r:' + [-2.5, 1.5, -1, 2.5][n++ % 4] + 'deg"><span class="ph">' + catHtml(c) + '</span><span class="cp">' + esc(on ? c.name : C.album.unknown) + '</span></button>';
@@ -1554,6 +1561,72 @@ function openGrand(after) {
   };
   document.addEventListener('visibilitychange', hidden); awake(); say(0);
 }
+/* ---------- the show: a roast, a letter, the credits ---------- */
+function stayAwake() {
+  var lock = null, over = false;
+  function ask() { if (over || document.hidden) return; try { if (navigator.wakeLock) navigator.wakeLock.request('screen').then(function (l) { if (over) l.release(); else lock = l; }).catch(function () { }); } catch (e) { } }
+  var t = setInterval(wake, 5000); document.addEventListener('visibilitychange', ask); ask(); wake();
+  return function () { over = true; clearInterval(t); document.removeEventListener('visibilitychange', ask); try { if (lock) lock.release(); } catch (e) { } };
+}
+function openShow(W, after) {
+  [(W.note || {}).photo, ((W.credits || {}).last || {}).photo].forEach(function (p) { if (p) new Image().src = p; });
+  var end = function () { if (after) after(); };
+  var credits = function () { if (W.credits) openCredits(W.credits, end); else end(); };
+  var letter = function () { if (W.note) openNote(W.note, 0, null, null, credits); else credits(); };
+  if (W.roast) openRoast(W.roast, letter); else letter();
+}
+function openRoast(P, after) {
+  var el = $('#ovParade'), at = -1, T = 0, drum = 0, since = 0, done = stayAwake(), folds = '';
+  for (var i = 0; i < 10; i++) folds += '<path d="M' + i * 40 + ' 0 h40 v190 q-20 14 -40 0 z" fill="' + (i % 2 ? '#8e1f3a' : '#a82a48') + '"/>';
+  el.className = 'overlay grand roast';
+  el.innerHTML = '<h2>' + esc(P.title) + '</h2><div class="stage"><svg class="curtain" viewBox="0 0 400 204" preserveAspectRatio="none" aria-hidden="true">' + folds + '</svg><div class="spot"></div><div class="guest"></div><div class="stand"><em>\uD83C\uDFA4</em></div></div>' +
+    '<div class="booth"><div class="call"></div><div class="desk">' + P.desk.map(function (d) { return '<div class="caster">' + art(d.art, true) + '<em>\uD83C\uDFA4</em></div>'; }).join('') + '<div class="table">' + P.desk.map(function (d) { return '<span>' + esc(d.name) + '</span>'; }).join('') + '</div></div></div><button class="btn alt small" id="showSkip">' + esc(P.skip || 'Skip') + '</button>';
+  openOv('ovParade'); sfx.win(); cannons();
+  function stop() { clearTimeout(T); clearTimeout(drum); }
+  function say(k) {
+    stop(); if (k >= P.script.length) { finish(); return; }
+    at = k; since = Date.now();
+    var l = P.script[k], who = -1, ms = lineMs(l.line); P.desk.forEach(function (d, j) { if (d.name === l.name) who = j; });
+    $('#ovParade .call').innerHTML = '<span class="nm' + (who === 0 ? ' rue' : '') + '">' + esc(l.name) + '</span><div class="bubble">' + swrap(l.line) + '</div>';
+    $('#ovParade .call').className = 'call from' + who;
+    [].forEach.call(el.querySelectorAll('.caster'), function (e, j) { e.classList.toggle('on', j === who); });
+    $('#ovParade .guest').innerHTML = who < 0 && l.art ? '<div>' + art(l.art, true) + '</div>' : ''; el.classList.toggle('live', who < 0);
+    meow(who < 0 ? l.art : P.desk[who].art);
+    if (!l.soft) drum = setTimeout(rim, ms * .72);
+    T = setTimeout(function () { say(k + 1); }, ms);
+  }
+  /* ba dum, tss */
+  function rim() { blip(210, 120, .09, 'triangle', .16); blip(150, 80, .1, 'triangle', .18, .15); blip(6200, 3800, .22, 'square', .025, .34); }
+  function finish() { stop(); at = P.script.length; var b = $('#showSkip'); b.className = 'btn'; b.textContent = P.end || 'OK'; }
+  function hidden() { if (at >= P.script.length) return; if (document.hidden) stop(); else say(at); }
+  /* a tap anywhere is the next line */
+  el.onclick = function (e) { if (e.target.closest('button') || at >= P.script.length || Date.now() - since < 450) return; say(at + 1); };
+  $('#showSkip').onclick = function () { stop(); done(); at = P.script.length; el.onclick = null; document.removeEventListener('visibilitychange', hidden); closeOv('ovParade'); el.innerHTML = ''; el.className = 'overlay'; if (after) after(); };
+  document.addEventListener('visibilitychange', hidden); say(0);
+}
+function openCredits(K, after) {
+  var el = $('#ovParade'), done = stayAwake(), L = K.last, h = '';
+  function find(id) { return C.cats.filter(function (c) { return c.art === id || (c.party && c.party === id); }); }
+  K.roll.forEach(function (r) {
+    var who = find(r.who), many = who.length > 1;
+    h += '<div class="credit' + (many ? ' many' : '') + '"><span class="role">' + esc(r.role) + '</span><span class="faces">' + who.map(function (c) { return '<i>' + (hasArt(c.art) ? art(c.art, false) : catHtml(c)) + (many ? '<b>' + esc(c.name) + '</b>' : '') + '</i>'; }).join('') + '</span>' + (many ? '' : '<span class="named">' + esc(r.name || (who[0] || {}).name || '') + '</span>') + '</div>';
+  });
+  el.className = 'overlay credits';
+  el.innerHTML = '<div class="reel"><div class="roll"><h2>' + esc(K.title) + '</h2>' + h + (L ? '<div class="lastcard"><span class="role">' + esc(L.role) + '</span>' + (L.photo ? '<img src="' + esc(L.photo) + '" alt="" draggable="false">' : '') + '<h2>' + esc(L.name) + '</h2></div>' : '') + '</div></div><button class="btn alt" id="showSkip">' + esc(K.skip || 'Skip') + '</button>';
+  openOv('ovParade'); sfx.win();
+  var reel = $('#ovParade .reel'), roll = $('#ovParade .roll'), rows = [].slice.call(roll.children).map(function (e) { return { e: e, top: e.offsetTop, h: e.offsetHeight }; }), last = rows[rows.length - 1];
+  var from = reel.clientHeight, to = reel.clientHeight / 2 - last.top - last.h / 2;
+  var run = roll.animate([{ transform: 'translateY(' + from + 'px)' }, { transform: 'translateY(' + to + 'px)' }], { duration: (from - to) / 72 * 1000, easing: 'linear', fill: 'forwards' });
+  /* only the rows on screen are drawn */
+  function near() { var y = from + (to - from) * Math.min(1, (run.currentTime || 0) / run.effect.getTiming().duration); rows.forEach(function (r) { r.e.style.visibility = r.top + r.h + y > -160 && r.top + y < reel.clientHeight + 160 ? '' : 'hidden'; }); }
+  var tick = setInterval(near, 400); near();
+  function hidden() { if (document.hidden) run.pause(); else if (run.playState === 'paused') run.play(); }
+  document.addEventListener('visibilitychange', hidden);
+  run.onfinish = function () { near(); var b = $('#showSkip'); if (!b) return; b.className = 'btn'; b.textContent = K.end || 'OK'; sfx.win(); cannons(); confetti('parade', 24); };
+  $('#showSkip').onclick = function () { done(); clearInterval(tick); document.removeEventListener('visibilitychange', hidden); run.onfinish = null; run.cancel(); closeOv('ovParade'); el.innerHTML = ''; el.className = 'overlay'; if (after) after(); };
+}
+/* the show whose milestone has been opened, for the album page */
+function seenShow() { return (C.milestones || []).filter(function (m) { return m.show && m.show.replay && Object.keys(S.opened || {}).some(function (n) { var d = finaleDef(+n); return d && d.show === m.show; }); })[0]; }
 /* ---------- the chase ---------- */
 function chaseDue() { var Q = C.chase; return !!(Q.enabled && Q.art && inPlace(Q.places && Q.places.length ? Q : {}) && Math.random() < Q.chance); }
 function openChase(after) {
@@ -1643,8 +1716,10 @@ function finaleDef(n) {
   return null;
 }
 /* won = opened by winning the level before it. Play on then goes to the next level, otherwise to the first one not beaten yet. */
-function openFinale(n, won) {
+function openFinale(n, won, shown) {
   finaleN = (typeof n === 'number' && n > 0) ? n : (C.finale.every || 100);
+  var show1 = !shown && (finaleDef(finaleN) || {}).show;
+  if (show1) { openShow(show1, function () { openFinale(n, won, true); }); return; }
   finaleNext = won && !S.done[finaleN] ? finaleN : firstOpen();
   if (S.done[finaleN - 1]) { (S.opened = S.opened || {})[finaleN] = 1; persist(); }   /* not when it is only looked at with a test hash */
   var def = finaleDef(finaleN) || C.finale;
@@ -1776,6 +1851,7 @@ $('#aboutBack').onclick = function () { show('home'); sfx.tap(); };
 $('#btnAlbumHome').onclick = function () { show('album'); sfx.tap(); };
 $('#albumBack').onclick = function () { show('home'); };
 $('#btnGrand').onclick = function () { actx(); openGrand(); };
+$('#btnShow').onclick = function () { actx(); openShow(seenShow().show); };
 $('#albumGrid').onclick = function (e) { var b = e.target.closest('.snap'); if (b && !b.classList.contains('unmet')) openSnap(C.cats[+b.dataset.k]); };
 $('#btnHelpGame').onclick = openHelp;
 $('#levelsBack').onclick = function () { show('home'); };

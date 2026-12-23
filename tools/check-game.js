@@ -16,7 +16,7 @@ const OPEN = ['sceneLabels', 'host.poke', 'album.done', 'album.parade', 'chase.g
 const CAT = ['name', 'art', 'color', 'image', 'sound', 'line', 'tier', 'places', 'lines', 'winLines', 'talkArt', 'party', 'linesKey', 'group'];
 const CAMEO = ['name', 'art', 'image', 'chance', 'hash', 'line', 'places'];
 const GUEST = ['name', 'art', 'images', 'lines', 'weight'];
-const MILE = ['every', 'offset', 'hash', 'art', 'name', 'buttonLabel', 'title', 'sub', 'quote', 'more', 'playOn', 'wide'];
+const MILE = ['every', 'offset', 'hash', 'art', 'name', 'buttonLabel', 'title', 'sub', 'quote', 'more', 'playOn', 'wide', 'show'];
 const NOTE = ['id', 'hash', 'art', 'name', 'title', 'text', 'button', 'from', 'until', 'on', 'gift'], PARTY = ['id', 'every', 'size', 'place', 'title', 'hash', 'say'], POKE = ['taps', 'name', 'art', 'line', 'out'];
 const LEVEL = ['size', 'starter', 'maxTier', 'title', 'message', 'image'];
 const MOMENTS = ['welcome', 'start', 'daily', 'back', 'place', 'found', 'mark', 'wrong', 'hint', 'undo', 'idle', 'win', 'lose'];
@@ -78,6 +78,11 @@ exports.checkGame = function (dir, tweak) {
   const R = C.rare || {}; if (R.enabled) { if (!R.art && !R.image) bad('rare is on but has no art'); art(R.art, 'rare'); file(R.image, 'rare'); }
   list(C.milestones).forEach((m) => { const who = 'milestone ' + (m.hash || m.every); keys(m, MILE, who); art(m.art, who); if (!(m.every > 0)) bad(who + ': every must be a number above 0'); if (m.offset >= m.every) bad(who + ': offset must be smaller than every, or it never happens'); });
   if (C.finale) art(C.finale.art, 'finale');
+  list(C.milestones).filter((m) => m.show).forEach((m) => { const W = m.show, who = 'show ' + (m.hash || m.every);
+    if (W.roast) { const desk = list(W.roast.desk); if (desk.length !== 2) bad(who + ': the roast needs two hosts at the desk'); desk.forEach((d) => art(d.art, who)); list(W.roast.script).forEach((l) => { if (!l.name || !l.line) bad(who + ': a roast line without a name or words'); if (l.art) art(l.art, who); else if (!desk.some((d) => d.name === l.name)) bad(who + ': ' + l.name + ' is not at the desk and has no art'); }); }
+    if (W.note) { file(W.note.photo, who); if (!W.note.text) bad(who + ': the letter has no text'); }
+    if (W.credits) { const K = W.credits, seen = {}; file((K.last || {}).photo, who); list(K.roll).forEach((r) => { const w = cats.filter((c) => c.art === r.who || (c.party && c.party === r.who)); if (!r.role) bad(who + ': a credit without a role'); if (!w.length) bad(who + ': nobody called "' + r.who + '" for the credits'); w.forEach((c) => { seen[c.art] = (seen[c.art] || 0) + 1; }); }); cats.forEach((c) => { if (seen[c.art] !== 1) note(c.name + ' (' + c.art + ') is in the credits ' + (seen[c.art] || 0) + ' times'); }); }
+  });
   // special events
   list(C.notes).forEach((n) => { const who = 'note ' + n.id; keys(n, NOTE, who); art(n.art, who); if (!n.id) bad('a note has no id, so it would show every time'); if (!n.title || !n.text) bad(who + ' needs a title and a text'); if (n.on && n.on !== 'mothersday' && !/^\d\d-\d\d$/.test(n.on)) bad(who + ': on must look like "07-09", or be "mothersday"'); ['from', 'until'].forEach((k) => { if (n[k] && !/^\d{4}-\d\d-\d\d$/.test(n[k])) bad(who + ': ' + k + ' must look like "2026-12-25"'); }); });
   if (is(H.poke)) { list(H.poke.steps).forEach((p) => { keys(p, POKE, 'host.poke'); art(p.art, 'host.poke'); if (!(p.taps > 0) || !p.line) bad('host.poke: every step needs taps and a line'); }); if (H.poke.after) art(H.poke.after.art, 'host.poke.after'); }
