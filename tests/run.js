@@ -373,6 +373,10 @@ check('rescue: earned once per level count, comes after the milestone, and gives
   eq([await popup(h), await h.lives(), await h.board(), (await h.save()).rescues], ['', 1, before, 0], 'popup, lives, board and rescues left'); await h.page.reload(); await wait(300); await press(h, '#btnContinue'); await wait(600); eq([await h.lives(), await h.board()], [1, before], 'after leaving and coming back');
   await h.clicks([h.wrong[2], h.wrong[2]]); await h.page.waitForSelector('#ovLose.active'); eq(await h.page.evaluate(() => !!document.querySelector('#loseRescue')), false, 'a rescue button with none left'); eq(h.errs, [], 'script errors');
 });
+check('rescue: the test hash gives a real one when its button is tapped', async () => {
+  const g = await open({ hash: '#rescue', extra: ';CONFIG.rescue={every:50,hash:"rescue",from:[{name:"A",line:"take it"}],used:[]};CONFIG.rules=Object.assign({},CONFIG.rules,{lives:1});' }); eq([await popup(g), (await g.save() || {}).rescues || 0], ['ovNote', 0], 'before the tap'); await press(g, '#noteOk'); eq((await g.save()).rescues, 1, 'after the tap');
+  await g.openLevels(); await g.level(0); await g.clicks([g.wrong[0], g.wrong[0]]); await g.page.waitForSelector('#ovLose.active'); eq(await g.page.evaluate(() => !!document.querySelector('#loseRescue')), true, 'the rescue button after losing'); eq(g.errs, [], 'script errors');
+});
 check('gifts: hints from the streak and from notes are kept, and are used last', async () => {
   const g = await open({ events: true, extra: ';CONFIG.takeover={enabled:false};CONFIG.rescue={every:50};CONFIG.notes=[{id:"b",title:"Hi",text:"x",gift:{hints:3,rescues:1}}];CONFIG.rules=Object.assign({},CONFIG.rules,{hints:1,hintCap:3});CONFIG.levels=[{size:8,maxTier:2}];' });
   await press(g, '#noteOk'); let s = await g.save(); eq([s.gift, s.rescues], [3, 1], 'hints and rescues from the note'); await g.openLevels(); await g.level(0); eq(await g.text('#hintBadge'), '4', 'the badge');

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.19.1 (2026-12-22)
+
+- `#rescue` gives a real rescue when its button is tapped, so the Rescue button can be tried without beating 50 levels. One new check (52 in all).
+
 ## 1.19.0 (2026-12-22)
 
 All optional, off unless a game sets them (Andy asked for options here, and for Ruedoku to stay as it is for now).

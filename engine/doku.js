@@ -1391,9 +1391,10 @@ function celebrate(all, next) {
   if (all && streakWon) { var n = streakWon; streakWon = 0; openNote(C.streak, n, null, streakGift(n), function () { celebrate(all, next); }); sfx.win(); return; }
   next();
 }
-function rescueNote(after) {
+/* real: the test hash hands over a real rescue when the button is tapped (a win has already counted its own) */
+function rescueNote(after, real) {
   var F = C.rescue.from, k = (S.said = S.said || {}).rescue || 0, p = F[k % F.length] || {}; S.said.rescue = k + 1; persist();
-  openNote({ title: C.rescue.title, art: p.art || HOST_ART, name: p.name, text: p.line || '', button: C.rescue.button }, 0, null, { rescues: 1 }, after); sfx.win();
+  openNote({ title: C.rescue.title, art: p.art || HOST_ART, name: p.name, text: p.line || '', button: C.rescue.button }, 0, real ? function () { giveGift({ rescues: 1 }); persist(); backup(); } : null, { rescues: 1 }, after); sfx.win();
 }
 /* done runs before the note closes (to save that it was seen), after runs once it has closed */
 function openNote(d, n, done, gift, after) {
@@ -1698,7 +1699,7 @@ if (FORCE) {
   if (fn) { FORCE = ''; openNote(fn); }
   else if (C.streak.every > 0 && FORCE === String(C.streak.hash).toLowerCase()) { FORCE = ''; openNote(C.streak, C.streak.every, null, streakGift(C.streak.every)); }
   else if (C.parade.every > 0 && FORCE === String(C.parade.hash).toLowerCase()) { FORCE = ''; openParade(C.parade.every); }
-  else if (C.rescue.every > 0 && FORCE === String(C.rescue.hash).toLowerCase()) { FORCE = ''; rescueNote(); }
+  else if (C.rescue.every > 0 && FORCE === String(C.rescue.hash).toLowerCase()) { FORCE = ''; rescueNote(null, true); }
 }
 show('home'); paintTurn();
 /* ask the phone not to clear the save when it is short on space */
