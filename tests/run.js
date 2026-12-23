@@ -348,6 +348,9 @@ check('notes: shown until the button is tapped, then never again', async () => {
   const g = await open({ events: true, extra: NOTE({}) }); eq(await popup(g), 'ovNote', 'on the first visit'); await g.page.reload(); await wait(250); eq(await popup(g), 'ovNote', 'after leaving without tapping the button');
   await g.tap('#noteOk'); await wait(100); eq(await popup(g), '', 'after the button'); await g.page.reload(); await wait(250); eq(await popup(g), '', 'on the next visit'); eq(g.errs, [], 'script errors');
 });
+check('help: the point about touching goes where the game wants it', async () => {
+  const g = await open({ extra: ';CONFIG.rules=Object.assign({},CONFIG.rules,{allowDiagonalTouch:false});CONFIG.text=Object.assign({},CONFIG.text,{howTo:["a","b","c","d"],noTouch:"t",noTouchAt:4});' }); await press(g, '#btnHelpHome'); eq(await g.page.evaluate(() => [...document.querySelectorAll('#helpSheet li')].map((e) => e.textContent)), ['a', 'b', 'c', 'd', 't'], 'the points'); eq(g.errs, [], 'script errors');
+});
 check('notes: a day of the year, Mother\'s Day, and the from and until dates', async () => {
   const at = (iso) => `(function(){var D=Date,off=new D('${iso}T10:00:00').getTime()-D.now();window.Date=class extends D{constructor(...a){if(a.length)super(...a);else super(D.now()+off)}static now(){return D.now()+off}}})();`;
   for (const [o, day, want] of [[{ on: '07-09' }, '2027-07-09', 1], [{ on: '07-09' }, '2027-07-10', 0], [{ on: 'mothersday' }, '2027-05-09', 1], [{ on: 'mothersday' }, '2027-05-02', 0], [{ on: 'mothersday' }, '2028-05-14', 1], [{ until: '2027-01-31' }, '2027-01-31', 1], [{ until: '2027-01-31' }, '2027-02-01', 0], [{ from: '2026-12-25' }, '2026-12-24', 0]]) {
@@ -379,9 +382,8 @@ check('rescue: earned once per level count, comes after the milestone, and gives
   eq([await popup(h), await h.lives(), await h.board(), (await h.save()).rescues], ['', 1, before, 0], 'popup, lives, board and rescues left'); await h.page.reload(); await wait(300); await press(h, '#btnContinue'); await wait(600); eq([await h.lives(), await h.board()], [1, before], 'after leaving and coming back');
   await h.clicks([h.wrong[2], h.wrong[2]]); await h.page.waitForSelector('#ovLose.active'); eq(await h.page.evaluate(() => !!document.querySelector('#loseRescue')), false, 'a rescue button with none left'); eq(h.errs, [], 'script errors');
 });
-check('rescue: the test hash gives a real one when its button is tapped', async () => {
-  const g = await open({ hash: '#rescue', extra: ';CONFIG.rescue={every:50,hash:"rescue",from:[{name:"A",line:"take it"}],used:[]};CONFIG.rules=Object.assign({},CONFIG.rules,{lives:1});' }); eq([await popup(g), (await g.save() || {}).rescues || 0], ['ovNote', 0], 'before the tap'); await press(g, '#noteOk'); eq((await g.save()).rescues, 1, 'after the tap');
-  await g.openLevels(); await g.level(0); await g.clicks([g.wrong[0], g.wrong[0]]); await g.page.waitForSelector('#ovLose.active'); eq(await g.page.evaluate(() => !!document.querySelector('#loseRescue')), true, 'the rescue button after losing'); eq(g.errs, [], 'script errors');
+check('rescue: a look with the test hash gives nothing', async () => {
+  const g = await open({ hash: '#rescue', extra: ';CONFIG.rescue={every:50,hash:"rescue",from:[{name:"A",line:"take it"}],used:[]};' }); eq(await popup(g), 'ovNote', 'the popup'); await press(g, '#noteOk'); eq((await g.save() || {}).rescues || 0, 0, 'after the tap'); eq(g.errs, [], 'script errors');
 });
 check('gifts: hints from the streak and from notes are kept, and are used last', async () => {
   const g = await open({ events: true, extra: ';CONFIG.takeover={enabled:false};CONFIG.rescue={every:50};CONFIG.notes=[{id:"b",title:"Hi",text:"x",gift:{hints:3,rescues:1}}];CONFIG.rules=Object.assign({},CONFIG.rules,{hints:1,hintCap:3});CONFIG.levels=[{size:8,maxTier:2}];' });

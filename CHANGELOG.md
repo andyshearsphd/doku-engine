@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.24.0 (2026-12-23)
+
+- `pieces` on a note: what falls while it is open, such as snow.
+- `text.noTouchAt`: where the point about critters touching goes on the How to play page (after three points, as before, unless a game sets it).
+- The rescue test hash only shows the popup. It no longer hands over a rescue.
+- One new check in `tests/run.js` (60 in all).
+
 ## 1.23.0 (2026-12-23)
 
 - `show` on a milestone (none by default): a roast called by two hosts with guests at the microphone, then a letter with a photo, then a credit roll of everyone, all before the milestone's own screen. Any part can be left out. It counts as seen only at the end, and the album page can replay it. A tap moves the roast along.

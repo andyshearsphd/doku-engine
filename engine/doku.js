@@ -48,6 +48,7 @@ var DEFAULTS = {
     next: 'Next level', retry: 'Try again', backToLevels: 'Levels', loading: 'Setting up the board...',
     allDone: 'You finished every level!', celebrate: '{name} approves.',
     howTo: ['Every row gets exactly one critter.', 'Every column gets one too.', 'So does every colored region.', 'Tap a square to put an X where a critter can\'t go. Double tap to place one there.'],
+    noTouchAt: 3,   /* how many points of howTo come before noTouch */
     noTouch: 'No two critters can sit next to each other, not even diagonally.',
     tipDouble: 'Tap to mark {mark}, double tap for a critter',
     smartWrap: true,
@@ -69,6 +70,7 @@ var DEFAULTS = {
   milestones: [],
   /* notes: a popup on the home screen. Each one: { id, hash, art, name, title, text, button, from, until, on }.
      With no "on" it shows once, the first time the game is opened (between the dates from and until, if set).
+     pieces: what falls while it is open, over and over (["\u2744\uFE0F", "\uD83C\uDF84"]). Without it, one shower of the usual confetti.
      on: "07-09" (month and day) or "mothersday" shows it once every year on that day. */
   notes: [],
   /* streak: a popup after the daily puzzle, every N days in a row. text may be a list, taken in turn. {n} is the count. */
@@ -1387,8 +1389,8 @@ function restartCurrent() {
   if (G.kind === 'level') startLevel(G.id); else startDaily(G.id);
 }
 /* confetti(inFinale, count): falling icons. inFinale is true on a milestone screen, 'win' on the win popup, 'note' on a note. */
-function confetti(inFinale, count) {
-  var set = C.icons.confetti && C.icons.confetti.length ? C.icons.confetti : ['✨'];
+function confetti(inFinale, count, pieces) {
+  var set = pieces && pieces.length ? pieces : C.icons.confetti && C.icons.confetti.length ? C.icons.confetti : ['✨'];
   for (var i = 0; i < (count || 30); i++) {
     var s = document.createElement('span');
     s.className = 'confetti' + (inFinale ? ' fin' : ''); s.textContent = set[i % set.length];
@@ -1418,17 +1420,18 @@ function celebrate(all, next) {
   if (all && streakWon) { var n = streakWon; streakWon = 0; openNote(C.streak, n, null, streakGift(n), function () { celebrate(all, next); }); sfx.win(); return; }
   next();
 }
-/* real: the test hash hands over a real rescue when the button is tapped (a win has already counted its own) */
-function rescueNote(after, real) {
+/* only the popup: the win has already counted the rescue, and a look with the test hash gives nothing */
+function rescueNote(after) {
   var F = C.rescue.from, k = (S.said = S.said || {}).rescue || 0, p = F[k % F.length] || {}; S.said.rescue = k + 1; persist();
-  openNote({ title: C.rescue.title, art: p.art || HOST_ART, name: p.name, text: p.line || '', button: C.rescue.button }, 0, real ? function () { giveGift({ rescues: 1 }); persist(); backup(); } : null, { rescues: 1 }, after); sfx.win();
+  openNote({ title: C.rescue.title, art: p.art || HOST_ART, name: p.name, text: p.line || '', button: C.rescue.button }, 0, null, { rescues: 1 }, after); sfx.win();
 }
 /* done runs before the note closes (to save that it was seen), after runs once it has closed */
 function openNote(d, n, done, gift, after) {
   var put = function (t) { if (Array.isArray(t)) t = t.length ? t[(n ? n / (C.streak.every || 1) - 1 : 0) % t.length] || t[0] : ''; return String(t || '').replace(/\{n\}/g, n || ''); };
   $('#noteSheet').innerHTML = '<h2>' + esc(put(d.title)) + '</h2>' + (d.art ? '<div class="notepic">' + art(d.art, true) + '</div>' : '') + (d.photo ? '<div class="snapshot"><img src="' + esc(d.photo) + '" alt="" draggable="false"></div>' : '') + (d.name ? '<span class="nm">' + esc(d.name) + '</span>' : '') +
     (d.photo ? '<div class="letter">' + String(d.text || '').split('\n').map(function (p) { return '<p>' + esc(p) + '</p>'; }).join('') + '</div>' : '<div class="bubble up">' + swrap(put(d.text)) + '</div>') + giftHtml(gift || d.gift) + '<button class="btn" id="noteOk">' + esc(d.button || 'OK') + '</button>';
-  noteOpen = d; openOv('ovNote'); confetti('note');
+  noteOpen = d; openOv('ovNote'); confetti('note', 0, d.pieces);
+  if (d.pieces) { var fall = setInterval(function () { if (noteOpen !== d) { clearInterval(fall); return; } if (!document.hidden && !resting) confetti('note', 9, d.pieces); }, 800); }
   $('#noteOk').onclick = function () { noteOpen = null; if (done) done(); closeOv('ovNote'); sfx.win(); cannons(); if (after) after(); else applyUpdate(); };
 }
 function mothersDay(d) { return d.getMonth() === 4 && d.getDay() === 0 && d.getDate() > 7 && d.getDate() < 15; }   /* the second Sunday of May */
@@ -1754,8 +1757,8 @@ function openFinale(n, won, shown) {
 
 /* help and settings */
 function openHelp() {
-  var rules = C.text.howTo.slice();
-  if (!ALLOW_DIAG) rules.splice(Math.min(3, rules.length), 0, C.text.noTouch);
+  var rules = C.text.howTo.slice(), at = C.text.noTouchAt;
+  if (!ALLOW_DIAG) rules.splice(Math.min(at, rules.length), 0, C.text.noTouch);
   $('#helpSheet').innerHTML = '<h2>' + esc(C.text.help) + '</h2><ul>' + rules.map(function (r) { return '<li>' + swrap(r) + '</li>'; }).join('') +
     '</ul><button class="btn" id="helpOk">OK</button>';
   openOv('ovHelp');
@@ -1960,7 +1963,7 @@ if (FORCE) {
   else if (C.parade.every > 0 && FORCE === String(C.parade.hash).toLowerCase()) { FORCE = ''; openParade(C.parade.every); }
   else if (C.album.parade && FORCE === String(C.album.parade.hash).toLowerCase()) { FORCE = ''; openGrand(); }
   else if (C.chase.enabled && FORCE === String(C.chase.hash).toLowerCase()) { FORCE = ''; openChase(); }
-  else if (C.rescue.every > 0 && FORCE === String(C.rescue.hash).toLowerCase()) { FORCE = ''; rescueNote(null, true); }
+  else if (C.rescue.every > 0 && FORCE === String(C.rescue.hash).toLowerCase()) { FORCE = ''; rescueNote(); }
 }
 show('home'); paintTurn();
 /* ask the phone not to clear the save when it is short on space */

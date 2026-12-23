@@ -17,7 +17,7 @@ const CAT = ['name', 'art', 'color', 'image', 'sound', 'line', 'tier', 'places',
 const CAMEO = ['name', 'art', 'image', 'chance', 'hash', 'line', 'places'];
 const GUEST = ['name', 'art', 'images', 'lines', 'weight'];
 const MILE = ['every', 'offset', 'hash', 'art', 'name', 'buttonLabel', 'title', 'sub', 'quote', 'more', 'playOn', 'wide', 'show'];
-const NOTE = ['id', 'hash', 'art', 'name', 'title', 'text', 'button', 'from', 'until', 'on', 'gift'], PARTY = ['id', 'every', 'size', 'place', 'title', 'hash', 'say'], POKE = ['taps', 'name', 'art', 'line', 'out'];
+const NOTE = ['id', 'hash', 'art', 'name', 'title', 'text', 'button', 'from', 'until', 'on', 'gift', 'pieces'], PARTY = ['id', 'every', 'size', 'place', 'title', 'hash', 'say'], POKE = ['taps', 'name', 'art', 'line', 'out'];
 const LEVEL = ['size', 'starter', 'maxTier', 'title', 'message', 'image'];
 const MOMENTS = ['welcome', 'start', 'daily', 'back', 'place', 'found', 'mark', 'wrong', 'hint', 'undo', 'idle', 'win', 'lose'];
 const TIERS = ['always', 'fave', 'good', 'rare', 'party'], STYLES = ['meow', 'bark', 'squawk', 'chirp', 'squeak'];
