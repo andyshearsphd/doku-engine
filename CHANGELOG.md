@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.21.0 (2026-12-22)
+
+- `album.parade` (off unless a game sets it): when everyone has been found, everybody in the game marches past while two hosts call it from a desk. Lines can be tied to a critter or a party group, and are said as they go by. The last one stops in the middle for the closing lines. It comes right after the win, before the album's gift, and can be replayed from the album page.
+- The album's finishing note now comes right after the win, not on the next visit to the front screen.
+- One new check in `tests/run.js` (56 in all).
+
 ## 1.20.0 (2026-12-22)
 
 - Scenes are drawn with one argument, `dark`: a game can show a sunny day in light mode and night in dark mode. They repaint when the mode is switched and now fill in at full strength. Scenes that ignore the argument still work.

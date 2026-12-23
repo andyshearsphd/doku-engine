@@ -78,7 +78,11 @@ var DEFAULTS = {
      { id, every, size, place, title, hash, say: {name, art, line} } */
   parties: [],
   /* album: a page of everyone, filled in as the player finds them. first and last: note popups (see notes) for the last one found */
-  album: { enabled: false, button: 'Album', title: 'Family album', text: '{n} of {all} found', unknown: '???', done: null },
+  album: { enabled: false, button: 'Album', title: 'Family album', text: '{n} of {all} found', unknown: '???', done: null,
+    /* parade (optional): everyone in the game marches past while two hosts call it from a desk. { title, hash, replay, skip, end,
+       desk: [{name, art}, {name, art}], script: [{name, line, at}] }. at is the drawing id of a critter, or a party's id: that line
+       is said as they go by. The first at leads the march and the last one closes it, stopping in the middle. */
+    parade: null },
   /* chase: rarely, after a win, somebody gets loose. Tap them often enough before they are gone for good.
      catches out of tries. gift: what a catch is worth. taunts are said between hops. */
   chase: { enabled: false, name: '', art: '', places: [], chance: 0.1, catches: 5, tries: 12, hash: 'chase', title: '', text: '', button: 'Go!', skip: 'Not now', taunts: [],
@@ -1400,6 +1404,7 @@ function giftHtml(g) {
 function celebrate(all, next) {
   if (paradeWon) { paradeWon = false; openParade(S.hot, function () { celebrate(all, next); }); return; }
   if (chaseWon) { chaseWon = false; openChase(function () { celebrate(all, next); }); return; }
+  if (all && S.albumDue) { albumEnd(function () { celebrate(all, next); }); return; }
   if (all && rescueWon) { rescueWon = false; rescueNote(function () { celebrate(all, next); }); return; }
   if (all && streakWon) { var n = streakWon; streakWon = 0; openNote(C.streak, n, null, streakGift(n), function () { celebrate(all, next); }); sfx.win(); return; }
   next();
@@ -1427,7 +1432,7 @@ function noteDue(d) {
 /* a note waits for the home screen, and counts as seen once its button is tapped */
 function maybeNote() {
   if (current !== 'home' || noteOpen || document.querySelector('.overlay.active')) return;
-  if (S.albumDue && C.album.done) { openNote(C.album.done, C.cats.length, function () { delete S.albumDue; giveGift(C.album.done.gift); persist(); backup(); }); return; }
+  if (S.albumDue) { albumEnd(function () { maybeNote(); }); return; }
   var d = (C.notes || []).filter(noteDue)[0]; if (!d) return;
   openNote(d, 0, function () { (S.seen = S.seen || {})[noteSeen(d)] = 1; giveGift(d.gift); persist(); backup(); });
 }
@@ -1448,13 +1453,22 @@ function openParade(n, after) {
 function meet(c) {
   if (!C.album.enabled || previewing || !c || c === OLLIE) return;
   var k = catKey(c), was = albumCount(); S.met = S.met || {}; S.met[k] = (S.met[k] || 0) + 1; persist();
-  if (C.album.done && was < C.cats.length && albumCount() === C.cats.length) S.albumDue = 1;
+  if ((C.album.done || C.album.parade) && was < C.cats.length && albumCount() === C.cats.length) S.albumDue = 1;
+}
+/* everybody has been found: the parade first, then the note with its gift */
+function albumEnd(after) {
+  var A = C.album, d = A.done, last = function () {
+    if (!d) { delete S.albumDue; persist(); if (after) after(); return; }
+    openNote(d, C.cats.length, function () { delete S.albumDue; giveGift(d.gift); persist(); backup(); }, null, after);
+  };
+  if (A.parade) openGrand(last); else last();
 }
 function albumCount() { var m = S.met || {}; return C.cats.filter(function (c) { return m[catKey(c)]; }).length; }
 function renderAlbum() {
   var m = S.met || {}, order = C.cats.map(function (c, k) { return k; }).sort(function (a, b) { return (C.cats[a].tier === 'party') - (C.cats[b].tier === 'party') || C.cats[a].name.localeCompare(C.cats[b].name); });
   $('#albumTitle').textContent = C.album.title;
   $('#albumSub').textContent = C.album.text.replace('{n}', albumCount()).replace('{all}', C.cats.length);
+  $('#btnGrand').textContent = (C.album.parade || {}).replay || ''; $('#btnGrand').classList.toggle('hidden', !C.album.parade || albumCount() < C.cats.length);
   $('#albumGrid').innerHTML = order.map(function (k, i) {
     var c = C.cats[k], on = m[catKey(c)];
     return '<button class="snap' + (on ? '' : ' unmet') + '" data-k="' + k + '" style="--r:' + [-2.5, 1.5, -1, 2.5][i % 4] + 'deg"><span class="ph">' + catHtml(c) + '</span><span class="cp">' + esc(on ? c.name : C.album.unknown) + '</span></button>';
@@ -1467,6 +1481,71 @@ function openSnap(c) {
   if (!hasArt(c.art)) $('#noteSheet .polaroid > div').innerHTML = catHtml(c);
   openOv('ovNote'); meow(c.art || c.name);
   $('#noteOk').onclick = function () { closeOv('ovNote'); };
+}
+/* ---------- the parade of everyone ---------- */
+var GAP = 126;
+function lineMs(t) { return 1900 + t.length * 46; }
+/* who marches where. Cued critters get the slot that is in the middle of the screen when their line is said. */
+function grandPlan(P) {
+  var desk = P.desk.map(function (d) { return d.art; }), t = 0, script = P.script.map(function (l) { var o = { l: l, from: t }; t += lineMs(l.line); return o; });
+  var cues = script.filter(function (o) { return o.l.at; }), gone = {}, units = [], used = {};
+  var crew = C.cats.filter(function (c) { return desk.indexOf(c.art) < 0; });
+  function unit(at) { return C.parties.some(function (p) { return p.id === at; }) ? crew.filter(function (c) { return c.party === at; }) : crew.filter(function (c) { return c.art === at; }); }
+  cues.forEach(function (q) { q.who = unit(q.l.at); q.who.forEach(function (c) { gone[catKey(c)] = 1; }); });
+  C.parties.forEach(function (p) { if (!cues.some(function (q) { return q.l.at === p.id; })) units.push(unit(p.id).filter(function (c) { return !gone[catKey(c)]; })); });
+  crew.forEach(function (c) { if (!gone[catKey(c)] && !c.party) units.push([c]); });
+  units = seededShuffle(units.filter(function (u) { return u.length; }), 'everybody');
+  /* a group walks two by two, so it fills half as many slots */
+  function wide(u) { return Math.ceil(u.length / 2); }
+  var all = units.concat(cues.map(function (q) { return q.who; })), n = all.reduce(function (a, u) { return a + (u.length > 1 ? wide(u) : 1); }, 0);
+  var t0 = cues[0].from + 700, t1 = cues[cues.length - 1].from + 700, step = (t1 - t0) / Math.max(1, n - 1), slots = [];
+  cues.forEach(function (q, i) {
+    var k = i === cues.length - 1 ? n - 1 : Math.round((q.from + 700 - t0) / step), w = q.who.length > 1 ? wide(q.who) : 1;
+    if (i < cues.length - 1) k = Math.max(0, Math.min(k, n - 1 - w));
+    function clear(at) { for (var j = 0; j < w; j++) if (used[at + j]) return false; return true; }
+    while (k > 0 && !clear(k)) k--;
+    while (!clear(k)) k++;
+    for (var j = 0; j < w; j++) { used[k + j] = 1; slots[k + j] = q.who.length > 1 ? q.who.slice(j * 2, j * 2 + 2) : q.who; }
+  });
+  units.forEach(function (u) { var w = u.length > 1 ? wide(u) : 1; for (var j = 0; j < w; j++) { var k = 0; while (used[k]) k++; used[k] = 1; slots[k] = u.length > 1 ? u.slice(j * 2, j * 2 + 2) : u; } });
+  return { script: script, slots: slots, t0: t0, t1: t1, step: step, end: t };
+}
+function openGrand(after) {
+  var P = C.album.parade, plan = grandPlan(P), el = $('#ovParade'), at = -1, T = 0, walk = null, lock = null, over = false, beat = 0, props = ['\uD83E\uDD41', '\uD83C\uDF88', '\uD83C\uDFBA', '\uD83C\uDF89'];
+  var flags = ''; for (var i = 0; i < 11; i++) flags += '<path d="M' + (i * 40 - 16) + ' ' + (10 + Math.sin(i / 10 * Math.PI) * 26) + ' h32 l-16 34 z" fill="' + candy(i) + '" stroke="var(--ink)" stroke-width="3" stroke-linejoin="round"/>';
+  el.className = 'overlay grand';
+  el.innerHTML = '<svg class="flags" viewBox="0 0 400 76" preserveAspectRatio="none" aria-hidden="true">' + flags + '</svg><h2>' + esc(P.title) + '</h2><div class="street"><div class="line">' +
+    plan.slots.map(function (u, k) {
+      return '<div class="slot" data-k="' + k + '" style="left:' + k * GAP + 'px">' + u.map(function (c, j) { return '<div class="walker' + (u.length > 1 || c.party ? ' small' : '') + '" style="--i:' + (k + j) + '">' + (c.talkArt ? art(c.talkArt, true) : catHtml(c)) + '</div>'; }).join('') + '<b>' + u.map(function (c) { return esc(c.name); }).join(' &amp; ') + '</b>' + (k % 4 === 2 ? '<i>' + props[(k >> 2) % 4] + '</i>' : '') + '</div>';
+    }).join('') + '</div></div><div class="booth"><div class="call"></div><div class="desk">' + P.desk.map(function (d, k) { return '<div class="caster" data-k="' + k + '">' + art(d.art, true) + '<em>\uD83C\uDFA4</em></div>'; }).join('') + '<div class="table">' + P.desk.map(function (d) { return '<span>' + esc(d.name) + '</span>'; }).join('') + '</div></div></div><button class="btn alt small" id="grandSkip">' + esc(P.skip || 'Skip') + '</button>';
+  openOv('ovParade'); sfx.win(); cannons();
+  var line = $('#ovParade .line'), slots = [].slice.call(line.children), mid = el.clientWidth / 2 - 55;
+  function x(ms) { return mid - (ms - plan.t0) / plan.step * GAP; }
+  walk = line.animate([{ transform: 'translateX(' + x(0) + 'px)' }, { transform: 'translateX(' + x(plan.t1) + 'px)' }], { duration: plan.t1, easing: 'linear', fill: 'forwards' });
+  /* only the few on screen are drawn */
+  function near() { var c = (Math.min(plan.t1, walk.currentTime || 0) - plan.t0) / plan.step, r = Math.ceil(el.clientWidth / 2 / GAP) + 2; slots.forEach(function (s, k) { s.style.display = Math.abs(k - c) <= r ? '' : 'none'; }); }
+  var tick = setInterval(function () { if (document.hidden) return; near(); beat++; blip(beat % 4 ? 170 : 115, 70, .08, 'triangle', .07); if (beat % 5 === 0) confetti('parade', 5); }, 480);
+  near();
+  function say(k) {
+    clearTimeout(T); at = k; wake();   /* nobody is touching the phone, but this is no time to rest */
+    if (k >= plan.script.length) { finish(); return; }
+    var o = plan.script[k], who = -1; P.desk.forEach(function (d, j) { if (d.name === o.l.name) who = j; });
+    var c = who < 0 ? C.cats.filter(function (q) { return q.name === o.l.name; })[0] : null;
+    $('#ovParade .call').innerHTML = '<span class="nm' + (who === 0 ? ' rue' : '') + '">' + esc(o.l.name) + '</span><div class="bubble">' + swrap(o.l.line) + '</div>';
+    $('#ovParade .call').className = 'call from' + who;
+    [].forEach.call(el.querySelectorAll('.caster'), function (e, j) { e.classList.toggle('on', j === who); });
+    meow(who < 0 ? (c && c.art) : P.desk[who].art);
+    if (o.from >= plan.t1 - 800) { confetti('parade', 24); if (o.l.at) cannons(); }
+    T = setTimeout(function () { say(k + 1); }, lineMs(o.l.line));
+  }
+  function hidden() { if (over) return; if (document.hidden) { clearTimeout(T); walk.pause(); } else { walk.currentTime = Math.min(plan.t1, plan.script[Math.min(at, plan.script.length - 1)].from); walk.play(); say(at); awake(); } }
+  function awake() { try { if (navigator.wakeLock) navigator.wakeLock.request('screen').then(function (l) { if (over) l.release(); else lock = l; }).catch(function () { }); } catch (e) { } }
+  function finish() { clearTimeout(T); var b = $('#grandSkip'); b.className = 'btn'; b.textContent = P.end || 'OK'; cannons(); }
+  $('#grandSkip').onclick = function () {
+    over = true; clearTimeout(T); clearInterval(tick); document.removeEventListener('visibilitychange', hidden); walk.cancel(); try { if (lock) lock.release(); } catch (e) { }
+    closeOv('ovParade'); el.innerHTML = ''; el.className = 'overlay'; if (after) after();
+  };
+  document.addEventListener('visibilitychange', hidden); awake(); say(0);
 }
 /* ---------- the chase ---------- */
 function chaseDue() { var Q = C.chase; return !!(Q.enabled && Q.art && inPlace(Q.places && Q.places.length ? Q : {}) && Math.random() < Q.chance); }
@@ -1677,6 +1756,7 @@ $('#btnAboutHome').onclick = function () {
 $('#aboutBack').onclick = function () { show('home'); sfx.tap(); };
 $('#btnAlbumHome').onclick = function () { show('album'); sfx.tap(); };
 $('#albumBack').onclick = function () { show('home'); };
+$('#btnGrand').onclick = function () { actx(); openGrand(); };
 $('#albumGrid').onclick = function (e) { var b = e.target.closest('.snap'); if (b && !b.classList.contains('unmet')) openSnap(C.cats[+b.dataset.k]); };
 $('#btnHelpGame').onclick = openHelp;
 $('#levelsBack').onclick = function () { show('home'); };
@@ -1783,6 +1863,7 @@ if (FORCE) {
   if (fn) { FORCE = ''; openNote(fn); }
   else if (C.streak.every > 0 && FORCE === String(C.streak.hash).toLowerCase()) { FORCE = ''; openNote(C.streak, C.streak.every, null, streakGift(C.streak.every)); }
   else if (C.parade.every > 0 && FORCE === String(C.parade.hash).toLowerCase()) { FORCE = ''; openParade(C.parade.every); }
+  else if (C.album.parade && FORCE === String(C.album.parade.hash).toLowerCase()) { FORCE = ''; openGrand(); }
   else if (C.chase.enabled && FORCE === String(C.chase.hash).toLowerCase()) { FORCE = ''; openChase(); }
   else if (C.rescue.every > 0 && FORCE === String(C.rescue.hash).toLowerCase()) { FORCE = ''; rescueNote(null, true); }
 }
