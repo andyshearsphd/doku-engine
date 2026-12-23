@@ -12,11 +12,11 @@ function engineDefaults() {
 }
 // settings that are real but have no default. A key ending in * means "anything goes below here".
 const EXTRA = { theme: ['dark', 'mode', 'floaters', 'bubbleOpacity'], host: ['rueChance', 'poke'], rare: ['winLines', 'loseLines'], casting: ['everyoneSpeaks'], '': ['milestones', 'levels'] };
-const OPEN = ['sceneLabels', 'host.poke', 'host.lines', 'casting.mix', 'audio.voices', 'theme.dark'];
+const OPEN = ['sceneLabels', 'host.poke', 'album.done', 'chase.gift', 'host.lines', 'casting.mix', 'audio.voices', 'theme.dark'];
 const CAT = ['name', 'art', 'color', 'image', 'sound', 'line', 'tier', 'places', 'lines', 'winLines', 'talkArt', 'party', 'linesKey'];
 const CAMEO = ['name', 'art', 'image', 'chance', 'hash', 'line', 'places'];
 const GUEST = ['name', 'art', 'images', 'lines', 'weight'];
-const MILE = ['every', 'offset', 'hash', 'art', 'name', 'buttonLabel', 'title', 'sub', 'quote', 'more', 'playOn'];
+const MILE = ['every', 'offset', 'hash', 'art', 'name', 'buttonLabel', 'title', 'sub', 'quote', 'more', 'playOn', 'wide'];
 const NOTE = ['id', 'hash', 'art', 'name', 'title', 'text', 'button', 'from', 'until', 'on', 'gift'], PARTY = ['id', 'every', 'size', 'place', 'title', 'hash', 'say'], POKE = ['taps', 'name', 'art', 'line', 'out'];
 const LEVEL = ['size', 'starter', 'maxTier', 'title', 'message', 'image'];
 const MOMENTS = ['welcome', 'start', 'daily', 'back', 'place', 'found', 'mark', 'wrong', 'hint', 'undo', 'idle', 'win', 'lose'];
@@ -64,7 +64,7 @@ exports.checkGame = function (dir, tweak) {
   const places = list(C.places), ids = places.map((p) => p.id), scenes = Object.keys(CR.scenes || {});
   const at = (x, who) => { if (x && x.places !== undefined) list(x.places).forEach((p) => { if (ids.indexOf(p) < 0) bad(who + ': no place called "' + p + '"' + near(p, ids)); }); };
   places.forEach((p) => list(p.scenes).forEach((s) => { if (scenes.indexOf(s) < 0) bad('place ' + p.id + ': no scene called "' + s + '"' + near(s, scenes)); }));
-  scenes.forEach((s) => { try { if (!/<svg/.test(CR.scenes[s]())) bad('scene "' + s + '" is not an <svg>'); } catch (e) { bad('scene "' + s + '" stops with an error: ' + e.message); } });
+  scenes.forEach((s) => { try { for (const dark of [false, true]) { const h = CR.scenes[s](dark); if (!/<svg/.test(h)) bad('scene "' + s + '" is not an <svg>'); if (/undefined|NaN/.test(h)) bad('scene "' + s + '" has a broken number'); [...h.matchAll(/href="([^"]+)"/g)].forEach((m) => file(m[1], 'scene ' + s)); } } catch (e) { bad('scene "' + s + '" stops with an error: ' + e.message); } });
   cats.forEach((c) => at(c, c.name)); at(C.gag, 'gag');
 
   // who talks
@@ -85,6 +85,8 @@ exports.checkGame = function (dir, tweak) {
   cats.forEach((c) => { if (c.tier === 'party' && !list(C.parties).some((p) => p.id === c.party)) bad(c.name + ': no party called "' + c.party + '"'); });
   if (C.rescue) list(C.rescue.from).concat(list(C.rescue.used)).forEach((p) => { art(p.art, 'rescue'); if (!p.line) bad('rescue: ' + p.name + ' has no line'); });
   if (C.parade) art(C.parade.lead, 'parade');
+  if (C.chase && C.chase.enabled) { art(C.chase.art, 'chase'); at(C.chase, 'chase'); ['title', 'text', 'caught', 'escaped'].forEach((k) => { if (!C.chase[k]) bad('chase has no ' + k); }); }
+  if (C.album && C.album.done) art(C.album.done.art, 'album.done');
   if (C.streak) art(C.streak.art, 'streak'); if (C.turn) art(C.turn.art, 'turn');
   if (C.takeover && C.takeover.enabled) { art(C.takeover.art, 'takeover'); if (!list(C.takeover.lines).length) bad('the takeover is on but has no lines'); }
   for (const s in C.sceneLabels || {}) if (scenes.indexOf(s) < 0) bad('sceneLabels: no scene called "' + s + '"' + near(s, scenes));

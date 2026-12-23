@@ -42,7 +42,7 @@ async function compare(a, b) {
   async function fresh(hash, events) {
     const ctx = await br.newContext({ viewport: { width: 402, height: 874 }, hasTouch: true, isMobile: true });
     await ctx.addInitScript(SEED);
-    if (!events) await ctx.route((u) => u.pathname.endsWith('/config.js'), async (r) => { try { const x = await r.fetch(); await r.fulfill({ response: x, body: (await x.text()) + ';CONFIG.notes=[];CONFIG.takeover={enabled:false};' }); } catch (e) { /* the page closed meanwhile */ } });
+    if (!events) await ctx.route((u) => u.pathname.endsWith('/config.js'), async (r) => { try { const x = await r.fetch(); await r.fulfill({ response: x, body: (await x.text()) + ';CONFIG.notes=[];CONFIG.takeover={enabled:false};CONFIG.chase={enabled:false};' }); } catch (e) { /* the page closed meanwhile */ } });
     const page = await ctx.newPage(); page.on('pageerror', (e) => errs.push(String(e)));
     await page.goto(base + '/index.html' + (hash ? '#' + hash : ''), { waitUntil: 'load' }); await wait(500);
     return { ctx, page, tap: (s) => page.tap(s, { force: true }), shot: (n) => page.screenshot({ path: path.join(out, n.replace(/[^\w.-]/g, '_') + '.png'), animations: 'disabled' }) };

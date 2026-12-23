@@ -20,7 +20,7 @@ const rounds = (n) => { const d = {}; for (let i = 0; i < n; i++) d[i] = { t: 60
 const saveOf = (o) => JSON.stringify(Object.assign({ done: {}, daily: {}, bank: 0, sound: true, auto: false, patterns: false, cur: null }, o));
 
 let br, base;
-// open a game. The game's own notes and takeover are off unless o.events is true. o: save (text put in storage before the first load), extra (code added after config.js), after (code added after critters.js), reduce (Reduce Motion)
+// open a game. The game's own notes, takeover and chase are off unless o.events is true. o: save (text put in storage before the first load), extra (code added after config.js), after (code added after critters.js), reduce (Reduce Motion)
 async function open(o = {}) {
   const ctx = await br.newContext({ viewport: { width: 402, height: 874 }, hasTouch: true, isMobile: true, reducedMotion: o.reduce ? 'reduce' : 'no-preference' });
   const page = await ctx.newPage();
@@ -28,7 +28,7 @@ async function open(o = {}) {
   const add = (file, code) => ctx.route((u) => u.pathname.endsWith('/' + file), async (r) => { try { const res = await r.fetch(); await r.fulfill({ response: res, body: (await res.text()) + '\n' + code }); } catch (e) { /* the page closed meanwhile */ } });
   // remember every puzzle the page makes, so a check can know the answer of the one on screen
   await add('engine.js', ';(function(){var g=Engine.generate;window.__puz=[];Engine.generate=function(n,o){if(window.__break)throw new Error("made to fail");var p=g(n,o);window.__puz.push(p);return p}})();');
-  await add('config.js', (o.events ? '' : ';CONFIG.notes=[];CONFIG.takeover={enabled:false};') + (o.extra || ''));
+  await add('config.js', (o.events ? '' : ';CONFIG.notes=[];CONFIG.takeover={enabled:false};CONFIG.chase={enabled:false};') + (o.extra || ''));
   if (o.after) await add('critters.js', o.after);
   if (o.save !== undefined) await ctx.addInitScript(([k, v]) => { if (!sessionStorage.getItem('seeded')) { sessionStorage.setItem('seeded', '1'); localStorage.setItem(k, v); } }, [SKEY, o.save]);
   if (o.init) await ctx.addInitScript(o.init);
@@ -394,6 +394,25 @@ check('party: a level with its own cast and nobody else, and a look at it saves 
   for (const i of g.right.slice(0, 4)) { await g.clicks([i, i]); await wait(40); eq((await g.text('#hostSay')).trim(), 'yip', 'what they say'); ok(/^P\d$/.test(await g.text('#hostAv .nm')), 'who is there: ' + await g.text('#hostAv .nm')); }
   await winNow(g); const s = await g.save(); eq([Object.keys(s.done).length, s.gift, s.cur], [1, 2, null], 'levels done, gifts and level in progress after a look'); eq(g.errs, [], 'script errors'); await g.ctx.close();
   const h = await open({ extra, save: saveOf({ done: rounds(1) }) }); await h.openLevels(); await h.level(1); await h.place(2); const names = await h.page.evaluate(() => document.querySelector('#hostAv .nm').textContent); ok(!/^P\d$/.test(names), 'a party guest on an ordinary level'); eq(h.errs, [], 'script errors');
+});
+check('album: fills in as critters are found, and says so when everyone has been', async () => {
+  const extra = ';CONFIG.album={enabled:true,done:{title:"All",text:"x",gift:{hints:2}}};CONFIG.casting={enabled:false};CONFIG.critterOrder="fixed";CONFIG.cats=[1,2,3,4].map(function(i){return{name:"C"+i,art:"c"+i,color:"#fff",tier:"good",lines:["hi "+i]}});CONFIG.levels=[{size:4,maxTier:2}];';
+  const g = await open({ extra }); await press(g, '#btnAlbumHome'); eq([await g.page.evaluate(() => document.querySelectorAll('.snap.unmet').length), (await g.view()).screen], [4, 'album'], 'nobody found yet'); await press(g, '.snap'); eq(await popup(g), '', 'a stranger opens nothing');
+  await press(g, '#albumBack'); await g.openLevels(); await g.level(0); await g.place(1); eq(Object.keys((await g.save()).met).length, 3, 'found so far'); await g.place(0); await g.page.waitForSelector('#ovWin.active', { timeout: 6000 }); await press(g, '#winLevels'); await press(g, '#levelsBack'); eq(await popup(g), 'ovNote', 'the note for finding everyone'); await press(g, '#noteOk'); eq((await g.save()).gift, 2, 'its gift');
+  await press(g, '#btnAlbumHome'); eq(await g.page.evaluate(() => document.querySelectorAll('.snap.unmet').length), 0, 'strangers left'); await press(g, '.snap'); ok(/Found 1 time/.test(await g.text('#noteSheet')) && /hi 1/.test((await g.text('#noteSheet')).replace(/\u00a0/g, ' ')), 'the picture: ' + await g.text('#noteSheet')); await press(g, '#noteOk'); await press(g, '#albumBack'); eq(await popup(g), '', 'the note comes only once'); eq(g.errs, [], 'script errors');
+});
+check('chase: enough taps is a catch and a gift, too few is not, and then the next level', async () => {
+  const extra = ';CONFIG.chase={enabled:true,name:"Z",art:"z",chance:1,catches:2,tries:3,title:"Out",text:"x",caught:"c",escaped:"e",gift:{hints:1}};CONFIG.parade={every:0};CONFIG.levels=[{size:4,maxTier:2},{size:4,maxTier:2}];';
+  for (const good of [true, false]) {
+    const g = await open({ extra }); await g.openLevels(); await g.level(0); await winNow(g); await press(g, '#winNext'); eq(await popup(g), 'ovChase', 'after the win'); await press(g, '#chaseGo');
+    if (good) for (let k = 0; k < 2; k++) { await g.page.waitForSelector('#runner.up', { timeout: 4000 }); await wait(230); const b = await g.page.evaluate(() => { const r = document.querySelector('#runner').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2, r.left, r.right, r.top, r.bottom, innerWidth, innerHeight]; }); ok(b[0] > 30 && b[0] < b[6] - 30 && b[4] > 0 && b[5] < b[7], 'the runner is off the screen: ' + b.map(Math.round)); await g.page.touchscreen.tap(b[0], b[1]); await wait(100); }
+    await g.page.waitForSelector('#chaseOk', { timeout: 9000 }); eq((await g.save()).gift || 0, good ? 1 : 0, good ? 'hints for a catch' : 'hints for a miss'); await press(g, '#chaseOk'); await wait(700); eq([(await g.view()).title, await popup(g)], ['Level 2', ''], 'what comes next'); eq(g.errs, [], 'script errors'); await g.ctx.close();
+  }
+});
+check('scenes: day in light mode, night in dark mode, and the switch repaints', async () => {
+  const g = await open({ extra: ';CONFIG.places=[{id:"p",name:"P",scenes:["s"]}];CONFIG.cats.forEach(function(c){delete c.places});CONFIG.sceneLabels={s:"Here"};CONFIG.theme=Object.assign({},CONFIG.theme,{mode:"dark",dark:CONFIG.theme.dark||{background:"#111111"}});', after: ';Object.defineProperty(window.CRITTERS,"scenes",{writable:false,value:{s:function(dark){return "<svg data-when="+(dark?"night":"day")+"></svg>"}}});' }); await g.openLevels(); await g.level(0);
+  const when = () => g.page.evaluate(() => document.querySelector('#scene svg').dataset.when); eq(await when(), 'night', 'in dark mode'); eq(await g.text('.scenelabel'), 'Here', 'the label');
+  await press(g, '#gameBack'); await press(g, '#levelsBack'); await press(g, '#btnSettingsHome'); await press(g, '#tgDark'); await press(g, '#setOk'); await g.openLevels(); await g.level(0); eq(await when(), 'day', 'in light mode'); eq(g.errs, [], 'script errors');
 });
 check('poke and takeover: the host loses patience, and a takeover lets taps through', async () => {
   const a = (CFG.host && CFG.host.art) || '';

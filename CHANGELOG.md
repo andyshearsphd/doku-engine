@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.20.0 (2026-12-22)
+
+- Scenes are drawn with one argument, `dark`: a game can show a sunny day in light mode and night in dark mode. They repaint when the mode is switched and now fill in at full strength. Scenes that ignore the argument still work.
+- The speaker's name tag during a puzzle is bigger, with a white outline.
+- Fix: a longer line from the host could move the board and leave a bare strip under the scene.
+- `album` (off by default): a page of everyone in the game, filled in as they are found, with a note and a gift for finding them all. Saved as `S.met`.
+- `chase` (off by default): now and then, after a win, someone gets loose and has to be tapped before they are gone.
+- `wide: true` on a milestone gives its picture more room.
+- `tools/check-game.js` draws every scene both ways and checks that its pictures exist.
+- Three new checks in `tests/run.js` (55 in all).
+
 ## 1.19.1 (2026-12-22)
 
 - `#rescue` gives a real rescue when its button is tapped, so the Rescue button can be tried without beating 50 levels. One new check (52 in all).

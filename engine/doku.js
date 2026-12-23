@@ -77,6 +77,12 @@ var DEFAULTS = {
   /* parties: every N levels, a level with its own cast and nobody else: critters with tier "party" and this party's id.
      { id, every, size, place, title, hash, say: {name, art, line} } */
   parties: [],
+  /* album: a page of everyone, filled in as the player finds them. first and last: note popups (see notes) for the last one found */
+  album: { enabled: false, button: 'Album', title: 'Family album', text: '{n} of {all} found', unknown: '???', done: null },
+  /* chase: rarely, after a win, somebody gets loose. Tap them often enough before they are gone for good.
+     catches out of tries. gift: what a catch is worth. taunts are said between hops. */
+  chase: { enabled: false, name: '', art: '', places: [], chance: 0.1, catches: 5, tries: 12, hash: 'chase', title: '', text: '', button: 'Go!', skip: 'Not now', taunts: [],
+    caughtTitle: 'Got them!', caught: '', escapedTitle: 'Gone!', escaped: '', gift: null },
   /* takeover: very rarely someone barges across the screen in the middle of a round, shouts a line and leaves */
   takeover: { enabled: false, name: '', art: '', chance: 0.04, hash: 'takeover', lines: [] },
   /* turn: the screen that covers the game while a phone is held sideways. No art means the host. */
@@ -241,7 +247,7 @@ function cleanSave(o) {
   out.cur = isObj(c) && Array.isArray(c.cells) && c.kind === 'level' && num(c.idx, -1) >= 0 ? c : null;
   if (o.mode !== 'light' && o.mode !== 'dark') delete out.mode;
   if (!isObj(o.said)) delete out.said;
-  if (!isObj(o.seen)) delete out.seen;
+  if (!isObj(o.seen)) delete out.seen; if (!isObj(o.met)) delete out.met;
   out.hot = Math.max(0, Math.round(num(o.hot, 0))); out.gift = Math.max(0, Math.round(num(o.gift, 0))); out.rescues = Math.max(0, Math.round(num(o.rescues, 0)));
   return out;
 }
@@ -420,6 +426,7 @@ function owedSay(mood) {
 /* a critter that was on the board from the start says hi once the host has had a word */
 function starterSay(i) {
   var game = G;
+  meet(catForRegion(G.puz.reg[Math.floor(i / G.puz.n)][i % G.puz.n]));
   /* a guest who was already on the board is owed a turn until it has spoken */
   if (C.casting.enabled && C.casting.everyoneSpeaks) { var c = catForRegion(G.puz.reg[Math.floor(i / G.puz.n)][i % G.puz.n]); if (c.tier !== 'always' && c.lines && c.lines.length) (G.owed = G.owed || {})[catKey(c)] = 1; }
   setTimeout(function () { if (G === game && current === 'game' && !G.over && !G.hold) placeSay(i, true); }, 2600);
@@ -468,7 +475,7 @@ function paintScene(kind, id) {
   var el = $('#scene'), place = placeFor(kind, id), list = place && place.scenes, h = '';
   if (list && list.length && CR.scenes) {
     var sid = list[Math.floor(roundNo(kind, id) / PLACES.length) % list.length], f = CR.scenes[sid], lab = C.sceneLabels[sid];
-    try { if (f) h = f(); } catch (e) { console.error(e); }
+    try { if (f) h = f(darkOn); } catch (e) { console.error(e); }
     if (h && lab) h += '<div class="scenelabel">' + esc(lab) + '</div>';
   }
   el.innerHTML = h;
@@ -714,6 +721,7 @@ function showSay(sp, kind, mood) {
   av.innerHTML = '<div class="face">' + sp.face() + '</div>' + nameTag(sp);
   bump(av, mood === 'bad' ? 'wobble' : 'talk');
   lastAct = Date.now();
+  fitScene();   /* a longer line moves the board */
 }
 /* home screen: big animated cartoon Rue. Tapping her gives a new line and, every other tap, a real photo. */
 function heroSay(fromTap) {
@@ -789,9 +797,10 @@ function levelCfg(i) {
 /* ================= screens ================= */
 var current = 'home';
 function show(id) {
-  ['home', 'levels', 'game', 'finale', 'about'].forEach(function (s) { $('#' + s).classList.toggle('active', s === id); });
+  ['home', 'levels', 'game', 'finale', 'about', 'album'].forEach(function (s) { $('#' + s).classList.toggle('active', s === id); });
   var from = current; current = id;
   if (id === 'home') renderHome();
+  if (id === 'album') renderAlbum();
   if (id === 'levels') { renderLevels(); scrollLevels(from === 'game' && G && G.kind === 'level' ? G.id : firstOpen()); }
   if (id !== 'game') previewing = false;
   if (id === 'home') { applyUpdate(); maybeNote(); }
@@ -835,6 +844,7 @@ function renderHome() {
   $('#btnPlay').textContent = C.text.play;
   $('#btnHelpHome').textContent = '? ' + (C.text.helpShort || C.text.help);
   $('#btnSettingsHome').textContent = '⚙ ' + C.text.settings;
+  $('#btnAlbumHome').textContent = C.album.button; $('#btnAlbumHome').classList.toggle('hidden', !C.album.enabled); $('.homelinks').classList.toggle('four', !!C.album.enabled);
   paintHome();
 }
 /* the parts of the home screen that depend on the day and the saved game. Also redrawn when the app comes back to the front. */
@@ -1231,6 +1241,7 @@ function tryCat(i, free) {
     if (free) anim(i, 'flash');
     saveCur();
     if (first && !placeSay(i) && !free) say('place', 'ok', 0.4);
+    if (first) meet(catForRegion(G.puz.reg[Math.floor(i / G.puz.n)][i % G.puz.n]));
     if (first && G.owed) saveCur();
     if (ollieNow) ollieSay();
     checkWin();
@@ -1268,7 +1279,7 @@ function stars() { return Math.max(1, 3 - (G.mistakes > 0 ? 1 : 0) - (G.hintsUse
 function win() {
   pauseTimer(); G.over = true;
   var t = Math.round(elapsed()), st = stars(), msg = '', img = '', isLast = false, nextLabel = '';
-  streakWon = 0; rescueWon = paradeWon = false;
+  streakWon = 0; rescueWon = paradeWon = chaseWon = false;
   if (G.preview) { isLast = !!finaleDef(G.id + 1); nextLabel = isLast ? C.finale.buttonLabel : 'OK'; }
   else {
   S.bank = Math.min(capHints() - baseHints(), S.bank + (st === 3 ? 1 : 0)); persist();   /* spent hints already came out of the bank */
@@ -1289,6 +1300,7 @@ function win() {
     if (streakWon) giveGift(streakGift(run));
   }
   S.hot = st === 3 ? (S.hot || 0) + 1 : 0;
+  chaseWon = chaseDue();
   paradeWon = C.parade.every > 0 && S.hot > 0 && S.hot % C.parade.every === 0;
   setSlot(G.kind, null); persist(); backup();
   }
@@ -1376,7 +1388,7 @@ function confetti(inFinale, count) {
 }
 
 /* ================= special events: notes, streaks, the parade, the takeover ================= */
-var noteOpen = null, streakWon = 0, rescueWon = false, paradeWon = false;
+var noteOpen = null, streakWon = 0, rescueWon = false, paradeWon = false, chaseWon = false;
 function streakGift(n) { var g = C.streak.gifts || []; return g.length ? g[(n / C.streak.every - 1) % g.length] : null; }
 function giveGift(g) { if (!g) return; S.gift = (S.gift || 0) + (g.hints || 0); S.rescues = (S.rescues || 0) + (g.rescues || 0); }
 function giftHtml(g) {
@@ -1387,6 +1399,7 @@ function giftHtml(g) {
 /* what is due after a win, one thing at a time, then next(). all = false leaves the rescue for after the milestone screen. */
 function celebrate(all, next) {
   if (paradeWon) { paradeWon = false; openParade(S.hot, function () { celebrate(all, next); }); return; }
+  if (chaseWon) { chaseWon = false; openChase(function () { celebrate(all, next); }); return; }
   if (all && rescueWon) { rescueWon = false; rescueNote(function () { celebrate(all, next); }); return; }
   if (all && streakWon) { var n = streakWon; streakWon = 0; openNote(C.streak, n, null, streakGift(n), function () { celebrate(all, next); }); sfx.win(); return; }
   next();
@@ -1414,6 +1427,7 @@ function noteDue(d) {
 /* a note waits for the home screen, and counts as seen once its button is tapped */
 function maybeNote() {
   if (current !== 'home' || noteOpen || document.querySelector('.overlay.active')) return;
+  if (S.albumDue && C.album.done) { openNote(C.album.done, C.cats.length, function () { delete S.albumDue; giveGift(C.album.done.gift); persist(); backup(); }); return; }
   var d = (C.notes || []).filter(noteDue)[0]; if (!d) return;
   openNote(d, 0, function () { (S.seen = S.seen || {})[noteSeen(d)] = 1; giveGift(d.gift); persist(); backup(); });
 }
@@ -1429,6 +1443,72 @@ function openParade(n, after) {
   openOv('ovParade'); sfx.win(); cannons(); meow(P.lead || H.name);
   var beat = 0, drum = setInterval(function () { if (!$('#ovParade').classList.contains('active') || ++beat > 24) { clearInterval(drum); return; } blip(beat % 4 ? 180 : 120, 70, .09, 'triangle', .16); if (beat % 4 === 0) confetti('parade', 10); }, 420);
   $('#paradeOk').onclick = function () { closeOv('ovParade'); $('#ovParade').innerHTML = ''; if (after) after(); };
+}
+/* ---------- the album ---------- */
+function meet(c) {
+  if (!C.album.enabled || previewing || !c || c === OLLIE) return;
+  var k = catKey(c), was = albumCount(); S.met = S.met || {}; S.met[k] = (S.met[k] || 0) + 1; persist();
+  if (C.album.done && was < C.cats.length && albumCount() === C.cats.length) S.albumDue = 1;
+}
+function albumCount() { var m = S.met || {}; return C.cats.filter(function (c) { return m[catKey(c)]; }).length; }
+function renderAlbum() {
+  var m = S.met || {}, order = C.cats.map(function (c, k) { return k; }).sort(function (a, b) { return (C.cats[a].tier === 'party') - (C.cats[b].tier === 'party') || C.cats[a].name.localeCompare(C.cats[b].name); });
+  $('#albumTitle').textContent = C.album.title;
+  $('#albumSub').textContent = C.album.text.replace('{n}', albumCount()).replace('{all}', C.cats.length);
+  $('#albumGrid').innerHTML = order.map(function (k, i) {
+    var c = C.cats[k], on = m[catKey(c)];
+    return '<button class="snap' + (on ? '' : ' unmet') + '" data-k="' + k + '" style="--r:' + [-2.5, 1.5, -1, 2.5][i % 4] + 'deg"><span class="ph">' + catHtml(c) + '</span><span class="cp">' + esc(on ? c.name : C.album.unknown) + '</span></button>';
+  }).join('');
+}
+function openSnap(c) {
+  var n = (S.met || {})[catKey(c)] || 0, homes = (c.places || []).map(function (p) { return (PLACES.filter(function (x) { return x.id === p; })[0] || {}).name; }).filter(Boolean);
+  $('#noteSheet').innerHTML = polaroid(art(c.talkArt || c.art, true), c.name) + (c.lines && c.lines.length ? '<div class="bubble up">' + swrap(nextLine(c)) + '</div>' : '') +
+    '<p class="meta">Found ' + n + (n === 1 ? ' time' : ' times') + (homes.length ? '<br>' + esc(homes.join(', ')) : '') + '</p><button class="btn" id="noteOk">OK</button>';
+  if (!hasArt(c.art)) $('#noteSheet .polaroid > div').innerHTML = catHtml(c);
+  openOv('ovNote'); meow(c.art || c.name);
+  $('#noteOk').onclick = function () { closeOv('ovNote'); };
+}
+/* ---------- the chase ---------- */
+function chaseDue() { var Q = C.chase; return !!(Q.enabled && Q.art && inPlace(Q.places && Q.places.length ? Q : {}) && Math.random() < Q.chance); }
+function openChase(after) {
+  var Q = C.chase, el = $('#ovChase'), got = 0, hops = 0, T = 0, up = false, over = false, lastX = 50;
+  function leave() { clearTimeout(T); over = true; closeOv('ovChase'); el.innerHTML = ''; if (after) after(); }
+  function card(title, line, buttons, gift) {
+    el.innerHTML = '<div class="sheet"><h2>' + esc(title) + '</h2>' + polaroid(art(Q.art, true), Q.name) + '<div class="bubble up">' + swrap(line) + '</div>' + giftHtml(gift) + buttons + '</div>';
+  }
+  card(Q.title, Q.text, '<button class="btn" id="chaseGo">' + esc(Q.button) + '</button><button class="btn alt small" id="chaseSkip">' + esc(Q.skip) + '</button>');
+  openOv('ovChase'); meow(Q.art);
+  $('#chaseSkip').onclick = leave;
+  $('#chaseGo').onclick = function () {
+    var dots = ''; for (var i = 0; i < Q.catches; i++) dots += '<i></i>';
+    var fence = ''; for (var p = 0; p < 21; p++) fence += '<path d="M' + (p * 20 + 2) + ' 60 V16 l7 -10 l7 10 V60 Z" fill="#f4efe2" stroke="var(--ink)" stroke-width="2.5"/>';
+    el.innerHTML = '<div class="yard"><svg class="fence" viewBox="0 0 400 62" preserveAspectRatio="none" aria-hidden="true"><path d="M0 26 H400 M0 46 H400" stroke="#f4efe2" stroke-width="7"/>' + fence + '</svg><div class="dots">' + dots + '</div><div class="bubble" id="chaseSay"></div><div class="runner" id="runner"><div>' + art(Q.art, true) + '</div></div><svg class="hedge" viewBox="0 0 400 90" preserveAspectRatio="none" aria-hidden="true"><path d="M0 90 V34 Q14 8 34 26 Q50 2 74 22 Q92 4 114 24 Q134 2 156 24 Q178 6 200 24 Q220 2 244 22 Q262 6 284 26 Q304 2 326 22 Q346 6 368 26 Q386 8 400 30 V90 Z" fill="#3f8a4c" stroke="var(--ink)" stroke-width="4"/></svg></div>';
+    $('#runner').addEventListener('pointerdown', grab); T = setTimeout(hop, 500);
+  };
+  function hop() {
+    if (over) return;
+    if (hops >= Q.tries) { finish(false); return; }
+    hops++; up = true;
+    var r = $('#runner'), x; do { x = 14 + Math.random() * 72; } while (Math.abs(x - lastX) < 22); lastX = x;
+    r.style.left = x + '%'; r.style.top = (30 + Math.random() * 42) + '%'; r.className = 'runner up';
+    if (hops % 3 === 1 && Q.taunts.length) $('#chaseSay').innerHTML = swrap(nextLine({ art: 'chase', lines: Q.taunts }));
+    blip(420, 700, .07, 'triangle', .1);
+    T = setTimeout(function () { up = false; r.className = 'runner off'; T = setTimeout(hop, 330); }, Math.max(780, 1350 - hops * 45));
+  }
+  function grab(e) {
+    if (e.preventDefault) e.preventDefault();
+    if (!up || over) return;
+    up = false; clearTimeout(T); $('#runner').className = 'runner hit'; sfx.ding(Math.min(2, got)); got++;
+    $('#ovChase .dots').children[got - 1].className = 'on';
+    T = setTimeout(got >= Q.catches ? function () { finish(true); } : hop, 420);
+  }
+  function finish(won) {
+    over = true;
+    if (won && after) { giveGift(Q.gift); C.cats.forEach(function (c) { if (c.art === Q.art) meet(c); }); persist(); }
+    card(won ? Q.caughtTitle : Q.escapedTitle, won ? Q.caught : Q.escaped, '<button class="btn" id="chaseOk">OK</button>', won ? Q.gift : null);
+    if (won) { sfx.win(); cannons(); } else meow(Q.art);
+    $('#chaseOk').onclick = leave;
+  }
 }
 var takeT = 0;
 function planTakeover() {
@@ -1485,6 +1565,7 @@ function openFinale(n, won) {
   $('#finaleLevels').textContent = C.text.backToLevels;
   var showHost = hostOn || special;
   var fh = $('#finaleHost'); fh.innerHTML = showHost ? art(special ? def.art : HOST_ART, true) : ''; fh.style.display = showHost ? '' : 'none';
+  fh.classList.toggle('wide', !!def.wide);
   $('#finaleSay').style.display = showHost ? '' : 'none';
   show('finale'); sfx.win(); cannons(true); screenFlash();
   for (var b = 0; b < 6; b++) setTimeout(function () { confetti(true); }, b * 250);
@@ -1564,12 +1645,12 @@ function renderSettings() {
   if (HAS_DARK) $('#tgDark').onclick = function () {
     S.mode = darkOn ? 'light' : 'dark'; persist(); applyTheme(S.mode === 'dark');
     if (current === 'home') paintTitle();
-    if (current === 'game' && G) buildBoard();
+    if (current === 'game' && G) { buildBoard(); paintScene(G.kind, G.id); }
     renderSettings();
   };
   $('#tgReset').onclick = function () {
     if (!resetArmed) { resetArmed = true; renderSettings(); return; }
-    S.done = {}; S.daily = {}; S.cur = S.curDay = null; S.bank = 0; S.hot = S.gift = S.rescues = 0; delete S.said; delete S.seen; G = null; persist(); backup();
+    S.done = {}; S.daily = {}; S.cur = S.curDay = null; S.bank = 0; S.hot = S.gift = S.rescues = 0; delete S.said; delete S.seen; delete S.met; G = null; persist(); backup();
     closeOv('ovSettings'); show('home');
   };
   $('#setOk').onclick = function () { closeOv('ovSettings'); };
@@ -1594,6 +1675,9 @@ $('#btnAboutHome').onclick = function () {
   show('about'); sfx.tap();
 };
 $('#aboutBack').onclick = function () { show('home'); sfx.tap(); };
+$('#btnAlbumHome').onclick = function () { show('album'); sfx.tap(); };
+$('#albumBack').onclick = function () { show('home'); };
+$('#albumGrid').onclick = function (e) { var b = e.target.closest('.snap'); if (b && !b.classList.contains('unmet')) openSnap(C.cats[+b.dataset.k]); };
 $('#btnHelpGame').onclick = openHelp;
 $('#levelsBack').onclick = function () { show('home'); };
 $('#gameBack').onclick = function () { saveCur(); pauseTimer(); show(G && G.kind === 'level' ? 'levels' : 'home'); };
@@ -1699,6 +1783,7 @@ if (FORCE) {
   if (fn) { FORCE = ''; openNote(fn); }
   else if (C.streak.every > 0 && FORCE === String(C.streak.hash).toLowerCase()) { FORCE = ''; openNote(C.streak, C.streak.every, null, streakGift(C.streak.every)); }
   else if (C.parade.every > 0 && FORCE === String(C.parade.hash).toLowerCase()) { FORCE = ''; openParade(C.parade.every); }
+  else if (C.chase.enabled && FORCE === String(C.chase.hash).toLowerCase()) { FORCE = ''; openChase(); }
   else if (C.rescue.every > 0 && FORCE === String(C.rescue.hash).toLowerCase()) { FORCE = ''; rescueNote(null, true); }
 }
 show('home'); paintTurn();
