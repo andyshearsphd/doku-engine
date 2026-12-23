@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.1 (2026-12-23)
+
+- The ten in a row parade no longer gives anyone away: in a game with an album, only critters already found march. One new check (64 in all).
+
 ## 1.27.0 (2026-12-23)
 
 - Hints are one pile with no limit, in every game. A round started with none gets one, a win with three stars adds one, presents go on the pile, and unused hints are kept. `rules.hintCap` is gone. Saved as `S.pile`; what an older save had (its bank, its gifts and the round's free hint) goes on the pile.

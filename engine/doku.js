@@ -83,7 +83,8 @@ var DEFAULTS = {
      in turn. The hints go on the pile and are kept until used. */
   streak: { every: 0, gifts: [], art: '', name: '', title: '{n} days in a row!', text: '', button: 'OK', hash: 'streak' },
   /* parade: the critters march past after every N rounds in a row with three stars. lead goes first. extra: drawings of guests who
-     are not on the board. last: a drawing that comes at the very end. A small crowd walks in one row. */
+     are not on the board. last: a drawing that comes at the very end. A small crowd walks in one row. In a game with an album, only
+     critters she has found march (a look with the test hash shows everyone). */
   parade: { every: 0, title: '{n} in a row!', text: 'We threw you a parade!', lead: '', extra: [], last: '', button: 'Take a bow', hash: 'parade' },
   /* rescue: a present after every N levels (0 = off). When the lives run out, a saved rescue gives one back and the round goes on.
      from: who hands it over, taken in turn [{name, art, line}]. used: what they say when it saves the day. */
@@ -1468,7 +1469,7 @@ function maybeNote() {
 }
 /* the parade: a screen of its own. Two rows of critters march past, the leader in front. */
 function openParade(n, after) {
-  var P = C.parade, crowd = seededShuffle(C.cats.filter(function (c) { return c.art !== P.lead && c.tier !== 'party'; }).map(catHtml).concat((P.extra || []).map(function (a) { return art(a, true); })), 'parade|' + n).slice(0, 24), one = crowd.length < 11, props = ['\uD83E\uDD41', '\uD83C\uDFBA', '\uD83C\uDF88', '\uD83C\uDF8A'];
+  var P = C.parade, met = C.album.enabled && after ? S.met || {} : null, crowd = seededShuffle(C.cats.filter(function (c) { return c.art !== P.lead && c.tier !== 'party' && (!met || met[catKey(c)]); }).map(catHtml).concat((P.extra || []).map(function (a) { return art(a, true); })), 'parade|' + n).slice(0, 24), one = crowd.length < 11, props = ['\uD83E\uDD41', '\uD83C\uDFBA', '\uD83C\uDF88', '\uD83C\uDF8A'];
   var face = function (h, i, c) { return '<span class="' + (c || '') + '" style="--i:' + i + '">' + h + '</span>'; };
   if (P.last) crowd.push(art(P.last, true));
   var row = function (list, lead) { return '<div class="lane' + (one ? ' solo' : '') + '"><div class="track">' + (lead ? face(art(P.lead || HOST_ART, true), 0, 'lead') + face('\uD83E\uDD41', 1, 'prop') : '') + list.map(function (c, i) { return face(c, i) + (i % 3 === 2 ? face(props[(i / 3 | 0) % 4], i, 'prop') : ''); }).join('') + '</div></div>'; };
