@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.26.0 (2026-12-23)
+
+- `then` on a note: another note follows it, such as a letter with a photo.
+- `streak`: `name` and `art` can be lists, taken in turn with `text`.
+- `parade.extra` (guests who are not on the board) and `parade.last` (who comes at the very end). A small crowd walks in one row.
+- `takeover.who`: more than one critter can barge in.
+- Two new checks in `tests/run.js` (62 in all).
+
 ## 1.25.0 (2026-12-23)
 
 - `album.foot` (empty by default): a line under the last picture in the album. Covered by the album sections check.

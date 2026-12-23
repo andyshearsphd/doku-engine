@@ -70,15 +70,17 @@ var DEFAULTS = {
   milestones: [],
   /* notes: a popup on the home screen. Each one: { id, hash, art, name, title, text, button, from, until, on }.
      With no "on" it shows once, the first time the game is opened (between the dates from and until, if set).
+     then: another note that follows as soon as this one is closed, such as a letter with a photo { title, photo, text, button }.
      pieces: what falls while it is open, over and over (["\u2744\uFE0F", "\uD83C\uDF84"]). Without it, one shower of the usual confetti.
      on: "07-09" (month and day) or "mothersday" shows it once every year on that day. */
   notes: [],
-  /* streak: a popup after the daily puzzle, every N days in a row. text may be a list, taken in turn. {n} is the count. */
+  /* streak: a popup after the daily puzzle, every N days in a row. text, name and art may be lists, taken in turn together. {n} is the count. */
   /* gifts: a note or the streak can hand over presents. gift: { hints: 3, rescues: 1 }. For the streak, gifts is a list taken
      in turn. Gift hints are used after the round's own hints and are kept until used. */
   streak: { every: 0, gifts: [], art: '', name: '', title: '{n} days in a row!', text: '', button: 'OK', hash: 'streak' },
-  /* parade: the critters march across the win screen after every N rounds in a row with three stars */
-  parade: { every: 0, title: '{n} in a row!', text: 'We threw you a parade!', lead: '', button: 'Take a bow', hash: 'parade' },
+  /* parade: the critters march past after every N rounds in a row with three stars. lead goes first. extra: drawings of guests who
+     are not on the board. last: a drawing that comes at the very end. A small crowd walks in one row. */
+  parade: { every: 0, title: '{n} in a row!', text: 'We threw you a parade!', lead: '', extra: [], last: '', button: 'Take a bow', hash: 'parade' },
   /* rescue: a present after every N levels (0 = off). When the lives run out, a saved rescue gives one back and the round goes on.
      from: who hands it over, taken in turn [{name, art, line}]. used: what they say when it saves the day. */
   rescue: { every: 0, icon: '\uD83D\uDEDF', label: 'Rescue', title: 'You got a rescue!', button: 'Thanks', from: [], used: [], hash: 'rescue' },
@@ -98,8 +100,9 @@ var DEFAULTS = {
      they show, in milliseconds, at first and at the end. fake: how often they sit still, wait for the tap, and bolt. gift: what a catch is worth. taunts are said between hops. */
   chase: { enabled: false, name: '', art: '', places: [], chance: 0.1, catches: 6, tries: 11, up: [740, 400], fake: 0.4, size: 88, hash: 'chase', title: '', text: '', button: 'Go!', skip: 'Not now', taunts: [],
     caughtTitle: 'Got them!', caught: '', escapedTitle: 'Gone!', escaped: '', gift: null },
-  /* takeover: very rarely someone barges across the screen in the middle of a round, shouts a line and leaves */
-  takeover: { enabled: false, name: '', art: '', chance: 0.04, hash: 'takeover', lines: [] },
+  /* takeover: very rarely someone barges across the screen in the middle of a round, shouts a line and leaves.
+     who: [{ name, art, lines }] for more than one of them, picked at random */
+  takeover: { enabled: false, name: '', art: '', chance: 0.04, hash: 'takeover', lines: [], who: [] },
   /* turn: the screen that covers the game while a phone is held sideways. No art means the host. */
   turn: { art: '', title: 'Turn me back!', text: 'This game only plays standing up.' }
 };
@@ -1428,11 +1431,11 @@ function rescueNote(after) {
 /* done runs before the note closes (to save that it was seen), after runs once it has closed */
 function openNote(d, n, done, gift, after) {
   var put = function (t) { if (Array.isArray(t)) t = t.length ? t[(n ? n / (C.streak.every || 1) - 1 : 0) % t.length] || t[0] : ''; return String(t || '').replace(/\{n\}/g, n || ''); };
-  $('#noteSheet').innerHTML = '<h2>' + esc(put(d.title)) + '</h2>' + (d.art ? '<div class="notepic">' + art(d.art, true) + '</div>' : '') + (d.photo ? '<div class="snapshot"><img src="' + esc(d.photo) + '" alt="" draggable="false"></div>' : '') + (d.name ? '<span class="nm">' + esc(d.name) + '</span>' : '') +
+  $('#noteSheet').innerHTML = '<h2>' + esc(put(d.title)) + '</h2>' + (d.art ? '<div class="notepic">' + art(put(d.art), true) + '</div>' : '') + (d.photo ? '<div class="snapshot"><img src="' + esc(d.photo) + '" alt="" draggable="false"></div>' : '') + (d.name ? '<span class="nm">' + esc(put(d.name)) + '</span>' : '') +
     (d.photo ? '<div class="letter">' + String(d.text || '').split('\n').map(function (p) { return '<p>' + esc(p) + '</p>'; }).join('') + '</div>' : '<div class="bubble up">' + swrap(put(d.text)) + '</div>') + giftHtml(gift || d.gift) + '<button class="btn" id="noteOk">' + esc(d.button || 'OK') + '</button>';
   noteOpen = d; openOv('ovNote'); confetti('note', 0, d.pieces);
   if (d.pieces) { var fall = setInterval(function () { if (noteOpen !== d) { clearInterval(fall); return; } if (!document.hidden && !resting) confetti('note', 9, d.pieces); }, 800); }
-  $('#noteOk').onclick = function () { noteOpen = null; if (done) done(); closeOv('ovNote'); sfx.win(); cannons(); if (after) after(); else applyUpdate(); };
+  $('#noteOk').onclick = function () { noteOpen = null; if (done) done(); closeOv('ovNote'); sfx.win(); cannons(); if (d.then) openNote(d.then, 0, null, null, after); else if (after) after(); else applyUpdate(); };
 }
 function mothersDay(d) { return d.getMonth() === 4 && d.getDay() === 0 && d.getDate() > 7 && d.getDate() < 15; }   /* the second Sunday of May */
 function noteSeen(d) { return d.id + (d.on ? '-' + new Date().getFullYear() : ''); }
@@ -1450,13 +1453,14 @@ function maybeNote() {
 }
 /* the parade: a screen of its own. Two rows of critters march past, the leader in front. */
 function openParade(n, after) {
-  var P = C.parade, crowd = seededShuffle(C.cats.filter(function (c) { return c.art !== P.lead && c.tier !== 'party'; }), 'parade|' + n).slice(0, 24), props = ['\uD83E\uDD41', '\uD83C\uDFBA', '\uD83C\uDF88', '\uD83C\uDF8A'];
+  var P = C.parade, crowd = seededShuffle(C.cats.filter(function (c) { return c.art !== P.lead && c.tier !== 'party'; }).map(catHtml).concat((P.extra || []).map(function (a) { return art(a, true); })), 'parade|' + n).slice(0, 24), one = crowd.length < 11, props = ['\uD83E\uDD41', '\uD83C\uDFBA', '\uD83C\uDF88', '\uD83C\uDF8A'];
   var face = function (h, i, c) { return '<span class="' + (c || '') + '" style="--i:' + i + '">' + h + '</span>'; };
-  var row = function (list, lead) { return '<div class="lane"><div class="track">' + (lead ? face(art(P.lead || HOST_ART, true), 0, 'lead') + face('\uD83E\uDD41', 1, 'prop') : '') + list.map(function (c, i) { return face(catHtml(c), i) + (i % 3 === 2 ? face(props[(i / 3 | 0) % 4], i, 'prop') : ''); }).join('') + '</div></div>'; };
+  if (P.last) crowd.push(art(P.last, true));
+  var row = function (list, lead) { return '<div class="lane' + (one ? ' solo' : '') + '"><div class="track">' + (lead ? face(art(P.lead || HOST_ART, true), 0, 'lead') + face('\uD83E\uDD41', 1, 'prop') : '') + list.map(function (c, i) { return face(c, i) + (i % 3 === 2 ? face(props[(i / 3 | 0) % 4], i, 'prop') : ''); }).join('') + '</div></div>'; };
   var t = P.title.replace('{n}', n), h = '', flags = '';
   t.split(' ').forEach(function (w) { h += '<b>' + w.split('').map(function (ch) { return '<span style="--c:' + candy(h.length + ch.charCodeAt(0)) + '">' + esc(ch) + '</span>'; }).join('') + '</b> '; });
   for (var i = 0; i < 11; i++) flags += '<path d="M' + (i * 40 - 16) + ' ' + (10 + Math.sin(i / 10 * Math.PI) * 26) + ' h32 l-16 34 z" fill="' + candy(i) + '" stroke="var(--ink)" stroke-width="3" stroke-linejoin="round"/>';
-  $('#ovParade').innerHTML = '<svg class="flags" viewBox="0 0 400 76" preserveAspectRatio="none" aria-hidden="true">' + flags + '</svg><h2>' + h + '</h2><div class="cheer">' + swrap(P.text) + '</div>' + row(crowd.slice(0, 11), true) + row(crowd.slice(11)) + '<button class="btn" id="paradeOk">' + esc(P.button) + '</button>';
+  $('#ovParade').innerHTML = '<svg class="flags" viewBox="0 0 400 76" preserveAspectRatio="none" aria-hidden="true">' + flags + '</svg><h2>' + h + '</h2><div class="cheer">' + swrap(P.text) + '</div>' + (one ? row(crowd, true) : row(crowd.slice(0, 11), true) + row(crowd.slice(11))) + '<button class="btn" id="paradeOk">' + esc(P.button) + '</button>';
   openOv('ovParade'); sfx.win(); cannons(); meow(P.lead || H.name);
   var beat = 0, drum = setInterval(function () { if (!$('#ovParade').classList.contains('active') || ++beat > 24) { clearInterval(drum); return; } blip(beat % 4 ? 180 : 120, 70, .09, 'triangle', .16); if (beat % 4 === 0) confetti('parade', 10); }, 420);
   $('#paradeOk').onclick = function () { closeOv('ovParade'); $('#ovParade').innerHTML = ''; if (after) after(); };
@@ -1687,7 +1691,7 @@ function openChase(after) {
 var takeT = 0;
 function planTakeover() {
   clearTimeout(takeT); $('#takeover').innerHTML = '';
-  var T = C.takeover; if (!hostOn || !T.enabled || !T.lines.length) return;
+  var T = C.takeover; if (!hostOn || !T.enabled || !(T.who.length || T.lines.length)) return;
   var forced = FORCE && FORCE === String(T.hash).toLowerCase();
   if (forced) FORCE = ''; else if (Math.random() > T.chance) return;
   var game = G;
@@ -1700,8 +1704,8 @@ function planTakeover() {
   })(forced ? 3000 : 12000 + Math.random() * 30000);
 }
 function takeover() {
-  var T = C.takeover, el = $('#takeover');
-  el.innerHTML = '<div class="taker"><div class="bubble">' + swrap(nextLine({ art: 'takeover', lines: T.lines })) + '</div><div class="takeface">' + art(T.art, true) + '</div></div>';
+  var W = C.takeover, T = W.who.length ? W.who[Math.floor(Math.random() * W.who.length)] : W, el = $('#takeover');
+  el.innerHTML = '<div class="taker"><div class="bubble">' + swrap(nextLine({ art: 'takeover' + (T === W ? '' : '|' + T.art), lines: T.lines })) + '</div><div class="takeface">' + art(T.art, true) + '</div></div>';
   meow(T.art || T.name); frameFx('shakeb'); lastAct = Date.now();
   setTimeout(function () { if (el.firstChild) meow(T.art || T.name); }, 900);
   setTimeout(function () { el.innerHTML = ''; }, 4300);

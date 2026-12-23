@@ -348,6 +348,14 @@ check('notes: shown until the button is tapped, then never again', async () => {
   const g = await open({ events: true, extra: NOTE({}) }); eq(await popup(g), 'ovNote', 'on the first visit'); await g.page.reload(); await wait(250); eq(await popup(g), 'ovNote', 'after leaving without tapping the button');
   await g.tap('#noteOk'); await wait(100); eq(await popup(g), '', 'after the button'); await g.page.reload(); await wait(250); eq(await popup(g), '', 'on the next visit'); eq(g.errs, [], 'script errors');
 });
+check('notes: one can bring a letter with it, and the streak takes turns with who speaks', async () => {
+  const g = await open({ extra: ';CONFIG.notes=[{id:"a",title:"First",text:"x",gift:{hints:2},then:{title:"Letter",photo:"x.webp",text:"Dear\\nYou"}}];' }); await press(g, '#noteOk'); eq([await popup(g), await g.text('#noteSheet h2'), await g.page.evaluate(() => document.querySelectorAll('.letter p').length), (await g.save()).gift], ['ovNote', 'Letter', 2, 2], 'the letter'); await press(g, '#noteOk'); eq([await popup(g), (await g.save()).gift], ['', 2], 'after it'); await g.page.reload(); await wait(300); eq(await popup(g), '', 'on the next visit'); await g.ctx.close();
+  const h = await open({ hash: '#streak', extra: ';CONFIG.notes=[];CONFIG.streak={every:7,hash:"streak",name:["A","B"],text:["one","two"],title:"{n}"};' }); eq([await h.text('#noteSheet .nm'), await h.text('#noteSheet .bubble')], ['A', 'one'], 'the first to speak'); eq(h.errs, [], 'script errors');
+});
+check('parade: a small crowd walks in one row, the leader first and the last one last', async () => {
+  const g = await open({ hash: '#parade', extra: ';CONFIG.notes=[];CONFIG.parade={every:10,lead:"c1",extra:["x"],last:"z",hash:"parade"};CONFIG.cats=[1,2,3].map(function(i){return{name:"C"+i,art:"c"+i,color:"#fff"}});Object.defineProperty(window,"CRITTERS",{value:{art:{}},writable:false});["c1","c2","c3","x","z"].forEach(function(k){CRITTERS.art[k]=function(){return "<svg data-a=\\""+k+"\\"></svg>"}});' });
+  const who = await g.page.evaluate(() => [document.querySelectorAll('#ovParade .lane').length, [...document.querySelectorAll('#ovParade .track svg')].map((e) => e.dataset.a)]); eq([who[0], who[1][0], who[1][4], who[1].slice().sort()], [1, 'c1', 'z', ['c1', 'c2', 'c3', 'x', 'z']], 'rows, first, last, everyone'); eq(g.errs, [], 'script errors');
+});
 check('help: the point about touching goes where the game wants it', async () => {
   const g = await open({ extra: ';CONFIG.rules=Object.assign({},CONFIG.rules,{allowDiagonalTouch:false});CONFIG.text=Object.assign({},CONFIG.text,{howTo:["a","b","c","d"],noTouch:"t",noTouchAt:4});' }); await press(g, '#btnHelpHome'); eq(await g.page.evaluate(() => [...document.querySelectorAll('#helpSheet li')].map((e) => e.textContent)), ['a', 'b', 'c', 'd', 't'], 'the points'); eq(g.errs, [], 'script errors');
 });

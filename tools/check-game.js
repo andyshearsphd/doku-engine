@@ -17,7 +17,7 @@ const CAT = ['name', 'art', 'color', 'image', 'sound', 'line', 'tier', 'places',
 const CAMEO = ['name', 'art', 'image', 'chance', 'hash', 'line', 'places'];
 const GUEST = ['name', 'art', 'images', 'lines', 'weight'];
 const MILE = ['every', 'offset', 'hash', 'art', 'name', 'buttonLabel', 'title', 'sub', 'quote', 'more', 'playOn', 'wide', 'show'];
-const NOTE = ['id', 'hash', 'art', 'name', 'title', 'text', 'button', 'from', 'until', 'on', 'gift', 'pieces'], PARTY = ['id', 'every', 'size', 'place', 'title', 'hash', 'say'], POKE = ['taps', 'name', 'art', 'line', 'out'];
+const NOTE = ['id', 'hash', 'art', 'name', 'title', 'text', 'button', 'from', 'until', 'on', 'gift', 'pieces', 'then'], PARTY = ['id', 'every', 'size', 'place', 'title', 'hash', 'say'], POKE = ['taps', 'name', 'art', 'line', 'out'];
 const LEVEL = ['size', 'starter', 'maxTier', 'title', 'message', 'image'];
 const MOMENTS = ['welcome', 'start', 'daily', 'back', 'place', 'found', 'mark', 'wrong', 'hint', 'undo', 'idle', 'win', 'lose'];
 const TIERS = ['always', 'fave', 'good', 'rare', 'party'], STYLES = ['meow', 'bark', 'squawk', 'chirp', 'squeak'];
@@ -89,13 +89,14 @@ exports.checkGame = function (dir, tweak) {
   list(C.parties).forEach((p) => { const who = 'party ' + p.id, n = cats.filter((c) => c.tier === 'party' && c.party === p.id).length; keys(p, PARTY, who); if (!(p.every > 0)) bad(who + ': every must be a number above 0'); if (n !== p.size) bad(who + ' has ' + n + ' critters for a ' + p.size + ' by ' + p.size + ' board'); if (p.place && ids.indexOf(p.place) < 0) bad(who + ': no place called "' + p.place + '"' + near(p.place, ids)); if (p.say) art(p.say.art, who); });
   cats.forEach((c) => { if (c.tier === 'party' && !list(C.parties).some((p) => p.id === c.party)) bad(c.name + ': no party called "' + c.party + '"'); });
   if (C.rescue) list(C.rescue.from).concat(list(C.rescue.used)).forEach((p) => { art(p.art, 'rescue'); if (!p.line) bad('rescue: ' + p.name + ' has no line'); });
-  if (C.parade) art(C.parade.lead, 'parade');
+  list(C.notes).forEach((n) => { if (n.then) { keys(n.then, NOTE.concat(['photo']), 'note ' + n.id + ', then'); file(n.then.photo, 'note ' + n.id); art(n.then.art, 'note ' + n.id); if (!n.then.title || !n.then.text) bad('note ' + n.id + ': the one after it needs a title and a text'); } });
+  if (C.parade) { art(C.parade.lead, 'parade'); art(C.parade.last, 'parade'); list(C.parade.extra).forEach((a) => art(a, 'parade')); }
   if (C.chase && C.chase.enabled) { art(C.chase.art, 'chase'); at(C.chase, 'chase'); ['title', 'text', 'caught', 'escaped'].forEach((k) => { if (!C.chase[k]) bad('chase has no ' + k); }); }
   if (C.album && list(C.album.groups).length) { const gs = list(C.album.groups), gi = gs.map((g) => g.id).filter(Boolean); gs.forEach((g) => { if (!g.title) bad('album.groups: a section without a title'); }); if (gs.filter((g) => !g.id).length !== 1) bad('album.groups: exactly one section must have no id, for everyone else'); cats.forEach((c) => { if (c.group && gi.indexOf(c.group) < 0) bad(c.name + ': no album section called "' + c.group + '"' + near(c.group, gi)); }); }
   if (C.album && C.album.done) art(C.album.done.art, 'album.done');
   const GP = C.album && C.album.parade; if (GP) { const cued = list(GP.script).filter((l) => l.at), known = cats.map((c) => c.art).concat(list(C.parties).map((p) => p.id)); if (list(GP.desk).length !== 2) bad('album.parade: the desk needs two hosts'); list(GP.desk).forEach((d) => art(d.art, 'album.parade')); if (cued.length < 2) bad('album.parade: at least two lines need an at'); cued.forEach((l) => { if (known.indexOf(l.at) < 0) bad('album.parade: nobody to match at "' + l.at + '"' + near(l.at, known)); }); list(GP.script).forEach((l) => { if (!l.name || !l.line) bad('album.parade: a line without a name or words'); }); }
-  if (C.streak) art(C.streak.art, 'streak'); if (C.turn) art(C.turn.art, 'turn');
-  if (C.takeover && C.takeover.enabled) { art(C.takeover.art, 'takeover'); if (!list(C.takeover.lines).length) bad('the takeover is on but has no lines'); }
+  if (C.streak) [].concat(C.streak.art || []).forEach((a) => art(a, 'streak')); if (C.turn) art(C.turn.art, 'turn');
+  if (C.takeover && C.takeover.enabled) { art(C.takeover.art, 'takeover'); list(C.takeover.who).forEach((w) => { art(w.art, 'takeover'); if (!list(w.lines).length) bad('takeover: ' + w.name + ' has no lines'); }); if (!list(C.takeover.who).length && !list(C.takeover.lines).length) bad('the takeover is on but has no lines'); }
   for (const s in C.sceneLabels || {}) if (scenes.indexOf(s) < 0) bad('sceneLabels: no scene called "' + s + '"' + near(s, scenes));
   const V = (C.audio && C.audio.voices) || {}; for (const k in V) { if (V[k].style && STYLES.indexOf(V[k].style) < 0) bad('voice ' + k + ': style "' + V[k].style + '" is not one of ' + STYLES.join(', ')); ['f', 'd', 'g'].forEach((x) => { if (!(V[k][x] > 0)) bad('voice ' + k + ': ' + x + ' must be a number above 0'); }); }
 
