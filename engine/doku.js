@@ -66,9 +66,17 @@ var DEFAULTS = {
      on: "07-09" (month and day) or "mothersday" shows it once every year on that day. */
   notes: [],
   /* streak: a popup after the daily puzzle, every N days in a row. text may be a list, taken in turn. {n} is the count. */
-  streak: { every: 0, art: '', name: '', title: '{n} days in a row!', text: '', button: 'OK', hash: 'streak' },
+  /* gifts: a note or the streak can hand over presents. gift: { hints: 3, rescues: 1 }. For the streak, gifts is a list taken
+     in turn. Gift hints are used after the round's own hints and are kept until used. */
+  streak: { every: 0, gifts: [], art: '', name: '', title: '{n} days in a row!', text: '', button: 'OK', hash: 'streak' },
   /* parade: the critters march across the win screen after every N rounds in a row with three stars */
-  parade: { every: 0, title: '{n} in a row!', hash: 'parade' },
+  parade: { every: 0, title: '{n} in a row!', text: 'We threw you a parade!', lead: '', button: 'Take a bow', hash: 'parade' },
+  /* rescue: a present after every N levels (0 = off). When the lives run out, a saved rescue gives one back and the round goes on.
+     from: who hands it over, taken in turn [{name, art, line}]. used: what they say when it saves the day. */
+  rescue: { every: 0, icon: '\uD83D\uDEDF', label: 'Rescue', title: 'You got a rescue!', button: 'Thanks', from: [], used: [], hash: 'rescue' },
+  /* parties: every N levels, a level with its own cast and nobody else: critters with tier "party" and this party's id.
+     { id, every, size, place, title, hash, say: {name, art, line} } */
+  parties: [],
   /* takeover: very rarely someone barges across the screen in the middle of a round, shouts a line and leaves */
   takeover: { enabled: false, name: '', art: '', chance: 0.04, hash: 'takeover', lines: [] },
   /* turn: the screen that covers the game while a phone is held sideways. No art means the host. */
@@ -234,7 +242,7 @@ function cleanSave(o) {
   if (o.mode !== 'light' && o.mode !== 'dark') delete out.mode;
   if (!isObj(o.said)) delete out.said;
   if (!isObj(o.seen)) delete out.seen;
-  out.hot = Math.max(0, Math.round(num(o.hot, 0)));
+  out.hot = Math.max(0, Math.round(num(o.hot, 0))); out.gift = Math.max(0, Math.round(num(o.gift, 0))); out.rescues = Math.max(0, Math.round(num(o.rescues, 0)));
   return out;
 }
 function storeGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
@@ -330,7 +338,9 @@ C.cats.forEach(function (c) { if (c.image) { var im = new Image(); im.src = c.im
 /* places (optional): levels take them in turn, each with its own background scenes from CRITTERS.scenes */
 var PLACES = C.places || [];
 function roundNo(kind, id) { return kind === 'level' ? id : dayNumber(id); }
-function placeFor(kind, id) { return PLACES.length ? PLACES[roundNo(kind, id) % PLACES.length] : null; }
+/* the party on this level, if any */
+function partyFor(kind, id) { return kind === 'level' ? C.parties.filter(function (p) { return p.every > 0 && (id + 1) % p.every === 0; })[0] : null; }
+function placeFor(kind, id) { var y = partyFor(kind, id), at = y && PLACES.filter(function (p) { return p.id === y.place; })[0]; if (at) return at; return PLACES.length ? PLACES[roundNo(kind, id) % PLACES.length] : null; }
 function inPlace(x) { return !x.places || !G || !G.place || x.places.indexOf(G.place) >= 0; }
 function seededShuffle(a, sig) {
   var r = Engine.rng(Engine.hashString(C.seed + '|' + sig)), i, j, t;
@@ -343,8 +353,9 @@ function seededShuffle(a, sig) {
 var TIERS = ['fave', 'good', 'rare'];
 function mixFor(n) { var m = C.casting.mix || {}; while (n > 0 && !m[n]) n--; return m[n] || [0, 0, 0]; }
 function castDeal(kind, id, n) {
-  var place = placeFor(kind, id), pid = place ? place.id : '', out = [], here = [], i, j;
-  C.cats.forEach(function (c, k) { if (!pid || !c.places || c.places.indexOf(pid) >= 0) here.push(k); });
+  var place = placeFor(kind, id), pid = place ? place.id : '', out = [], here = [], i, j, y = partyFor(kind, id);
+  if (y) { C.cats.forEach(function (c, k) { if (c.tier === 'party' && c.party === y.id) out.push(k); }); return seededShuffle(out, 'seat|' + kind + '|' + id); }
+  C.cats.forEach(function (c, k) { if (c.tier !== 'party') if (!pid || !c.places || c.places.indexOf(pid) >= 0) here.push(k); });
   here.forEach(function (k) { if (C.cats[k].tier === 'always' && out.length < n) out.push(k); });
   TIERS.forEach(function (tier, t) {
     var deck = seededShuffle(here.filter(function (k) { return C.cats[k].tier === tier; }), 'deck|' + pid + '|' + tier);
@@ -359,7 +370,7 @@ function castDeal(kind, id, n) {
 }
 /* a critter's own lines take turns: every line is heard once before any comes back */
 function nextLine(c) {
-  var key = c.art || c.name, n = c.lines.length;
+  var key = c.linesKey || c.art || c.name, n = c.lines.length;   /* linesKey: critters who share one list of lines */
   S.said = S.said || {};
   var at = S.said[key] || 0; S.said[key] = at + 1; persist();
   var order = []; for (var i = 0; i < n; i++) order.push(i);
@@ -385,7 +396,7 @@ function placeSay(i, starter) {
   var n = G.puz.n, c = catForRegion(G.puz.reg[Math.floor(i / n)][i % n]), all = C.casting.enabled && C.casting.everyoneSpeaks;
   if (!c.lines || !c.lines.length) return false;
   if (all && (c.tier === 'always' || starter)) return !(starter && c.tier === 'always') && sayCritter(c);
-  var quiet = Math.random() > (C.casting.placeChance == null ? 1 : C.casting.placeChance);
+  var quiet = c.tier !== 'party' && Math.random() > (C.casting.placeChance == null ? 1 : C.casting.placeChance);
   if (!all) return !quiet && sayCritter(c);
   var last = Array.prototype.filter.call(G.cells, function (v) { return v === 2; }).length === n;   /* the win popup is about to cover the bubble */
   if (!quiet && !last) return sayCritter(c);
@@ -417,7 +428,7 @@ function starterSay(i) {
    if there is neither, the hosts have it. */
 function silentWin() {
   var left = Object.keys(G.owed || {}).map(catByKey).filter(Boolean), pick = [];
-  ['rare', 'good'].forEach(function (tier) { if (!pick.length) pick = left.filter(function (c) { return c.tier === tier; }); });
+  ['party', 'rare', 'good'].forEach(function (tier) { if (!pick.length) pick = left.filter(function (c) { return c.tier === tier; }); });
   if (!pick.length) return null;
   var c = pick[Math.floor(Math.random() * pick.length)], w = c.winLines || [], sp = critterSpeaker(c), k = Math.floor(Math.random() * (w.length + 1));
   if (w[k]) sp.t = w[k];
@@ -771,7 +782,8 @@ function getPuzzle(key, size, o, fresh) {
 }
 function levelCfg(i) {
   /* past the written levels the game makes more forever: 9x9 and 10x10 */
-  return merge({ size: i % 2 === 0 ? 10 : 9, starter: false, maxTier: 4, title: 'Level ' + (i + 1), message: '', image: '' }, C.levels[i] || {});
+  var y = partyFor('level', i);
+  return merge(merge({ size: i % 2 === 0 ? 10 : 9, starter: false, maxTier: 4, title: 'Level ' + (i + 1), message: '', image: '' }, C.levels[i] || {}), y ? { size: y.size, starter: false, title: y.title } : {});
 }
 
 /* ================= screens ================= */
@@ -781,6 +793,7 @@ function show(id) {
   var from = current; current = id;
   if (id === 'home') renderHome();
   if (id === 'levels') { renderLevels(); scrollLevels(from === 'game' && G && G.kind === 'level' ? G.id : firstOpen()); }
+  if (id !== 'game') previewing = false;
   if (id === 'home') { applyUpdate(); maybeNote(); }
 }
 
@@ -852,7 +865,7 @@ function firstOpen() { var i = 0; while (S.done[i]) i++; return i; }
 function savedFor(i) { return S.cur && S.cur.idx === i ? S.cur : null; }
 function savedDay(date) { return S.curDay && S.curDay.date === date ? S.curDay : null; }
 function toContinue() { return S.cur || savedDay(dateKey()); }
-function setSlot(kind, v) { S[kind === 'daily' ? 'curDay' : 'cur'] = v; }
+function setSlot(kind, v) { if (!previewing) S[kind === 'daily' ? 'curDay' : 'cur'] = v; }
 function levelTotal() {
   var mx = lastDone();
   var t = Math.max(C.levels.length, mx + 1 + 1 + 8);
@@ -958,6 +971,7 @@ function fits(save, puz) {
   return save.cells.every(function (v, i) { return v !== 2 || puz.sol[Math.floor(i / n)] === i % n; });
 }
 function tipText() { return C.text.tipDouble.replace('{mark}', C.icons.mark); }
+var previewing = false;   /* a level opened with a test hash: nothing about it is saved */
 function newGame(kind, id, puz, title, restore) {
   if (restore && !fits(restore, puz)) { restore = null; setSlot(kind, null); }
   clearTimeout(banterT); sw = null; saveWarned = false;   /* nothing from the last round carries over */
@@ -965,7 +979,7 @@ function newGame(kind, id, puz, title, restore) {
   var lv = kind === 'level' ? levelCfg(id) : null;
   if (lv && lv.starter && puz.starter) { var si = puz.starter.r * n + puz.starter.c; cells[si] = 2; locked[si] = 1; }
   G = {
-    kind: kind, id: id, puz: puz, title: title, cells: cells, locked: locked, history: [],
+    preview: previewing, kind: kind, id: id, puz: puz, title: title, cells: cells, locked: locked, history: [],
     lives: C.rules.lives, hints: Math.min(capHints(), baseHints() + (S.bank || 0)), hintsUsed: 0, mistakes: 0,
     elapsed: 0, t0: Date.now(), running: false, over: false, pendingTap: {}, combo: 0, ollie: -1, pz: puzId(puz)
   };
@@ -1003,7 +1017,9 @@ function newGame(kind, id, puz, title, restore) {
   lastAct = Date.now();
   G.combo = 0;
   fitScene();
-  say(restore ? 'back' : (kind === 'daily' ? 'daily' : 'start'), undefined, undefined, !restore && kind === 'level' && id === 0);
+  var fest = !restore && hostOn && (partyFor(kind, id) || {}).say;
+  if (fest) { showSay({ name: fest.name, t: fest.line, voice: fest.art, isRue: fest.art === HOST_ART, face: function () { return art(fest.art, true); } }, 'start', ''); G.hold = Date.now() + 4000; }
+  else say(restore ? 'back' : (kind === 'daily' ? 'daily' : 'start'), undefined, undefined, !restore && kind === 'level' && id === 0);
   if (!restore && lv && lv.starter && puz.starter) starterSay(puz.starter.r * n + puz.starter.c);
   saveCur();
   planTakeover();
@@ -1015,7 +1031,7 @@ function ollieSay() {
   bump($('#hostAv'), 'wobble'); meow(H.name); lastAct = Date.now();
 }
 function saveCur() {
-  if (!G) return;   /* nothing loaded yet: leave the saved game alone */
+  if (!G || G.preview) return;   /* nothing loaded yet, or only a look: leave the saved game alone */
   if (G.over) { setSlot(G.kind, null); persist(); return; }
   setSlot(G.kind, { pz: G.pz, kind: G.kind, idx: G.kind === 'level' ? G.id : undefined, date: G.kind === 'daily' ? G.id : undefined,
     cells: Array.prototype.slice.call(G.cells), lives: G.lives, hints: G.hints, hintsUsed: G.hintsUsed, mistakes: G.mistakes, elapsed: elapsed(), credit: G.credit, ollie: G.ollie, owed: G.owed });
@@ -1139,8 +1155,12 @@ function updateStatus() {
     lv.innerHTML = h;
   } else lv.innerHTML = '';
 }
+function hintsLeft() { return G.hints + (S.gift || 0); }
 function updateHintBadge() {
-   var b = $('#hintBadge'); if (b) { b.textContent = G.hints; b.style.display = G.hints > 0 ? '' : 'none'; } $('#btnHint').style.opacity = G.hints > 0 ? 1 : .5; }
+  var b = $('#hintBadge'), n = hintsLeft();
+  if (b) { b.textContent = n; b.style.display = n > 0 ? '' : 'none'; }
+  $('#btnHint').style.opacity = n > 0 ? 1 : .5;
+}
 
 function applyWrong() {
   if (!G.wrong) { G.wrong = []; for (var i = 0; i < G.cells.length; i++) if (G.cells[i] === 4) G.wrong.push(i); }
@@ -1223,7 +1243,7 @@ function tryCat(i, free) {
   }
 }
 function useHint() {
-  if (!G || G.over || G.hints <= 0) return;
+  if (!G || G.over || hintsLeft() <= 0) return;
   actx();
   var n = G.puz.n, has = {}, i;
   for (i = 0; i < G.cells.length; i++) if (G.cells[i] === 2) has[G.puz.reg[Math.floor(i / n)][i % n]] = 1;
@@ -1231,8 +1251,9 @@ function useHint() {
   for (var g = 0; g < n; g++) if (!has[g] && G.puz.sizes[g] < bs) { bs = G.puz.sizes[g]; best = g; }
   if (best < 0) return;
   for (var r = 0; r < n; r++) if (G.puz.reg[r][G.puz.sol[r]] === best) { i = r * n + G.puz.sol[r]; break; }
-  if (G.hints > baseHints()) { S.bank = Math.max(0, (S.bank || 0) - 1); persist(); }
-  G.hints--; G.hintsUsed++; updateHintBadge(); sfx.hint();
+  if (G.hints <= 0) { if (!previewing) { S.gift--; persist(); } }   /* a present, once the round's own hints are gone */
+  else { if (G.hints > baseHints()) { S.bank = Math.max(0, (S.bank || 0) - 1); persist(); } G.hints--; }
+  G.hintsUsed++; updateHintBadge(); sfx.hint();
   say('hint');
   tryCat(i, true);
 }
@@ -1247,12 +1268,16 @@ function stars() { return Math.max(1, 3 - (G.mistakes > 0 ? 1 : 0) - (G.hintsUse
 function win() {
   pauseTimer(); G.over = true;
   var t = Math.round(elapsed()), st = stars(), msg = '', img = '', isLast = false, nextLabel = '';
+  streakWon = 0; rescueWon = paradeWon = false;
+  if (G.preview) { isLast = !!finaleDef(G.id + 1); nextLabel = isLast ? C.finale.buttonLabel : 'OK'; }
+  else {
   S.bank = Math.min(capHints() - baseHints(), S.bank + (st === 3 ? 1 : 0)); persist();   /* spent hints already came out of the bank */
   var cat = C.cats[(G.kind === 'level' ? G.id : dayNumber(G.id)) % C.cats.length];
   if (G.kind === 'level') {
     var lv = levelCfg(G.id); msg = lv.message; img = lv.image;
     var prev = S.done[G.id];
     if (!prev || st > prev.stars || (st === prev.stars && t < prev.t)) S.done[G.id] = { t: t, stars: Math.max(st, prev ? prev.stars : 0) };
+    if (!prev && C.rescue.every > 0 && (G.id + 1) % C.rescue.every === 0) { rescueWon = true; S.rescues++; }
     isLast = !!finaleDef(G.id + 1);
     nextLabel = isLast ? (finaleDef(G.id + 1).buttonLabel || C.finale.buttonLabel) : C.text.next;
   } else {
@@ -1261,14 +1286,15 @@ function win() {
     streakWon = S.daily[G.id] ? 0 : 1;
     S.daily[G.id] = { t: t, stars: st };
     var run = streak(); streakWon = streakWon && C.streak.every > 0 && run > 0 && run % C.streak.every === 0 ? run : 0;
+    if (streakWon) giveGift(streakGift(run));
   }
   S.hot = st === 3 ? (S.hot || 0) + 1 : 0;
-  var march = C.parade.every > 0 && S.hot > 0 && S.hot % C.parade.every === 0;
-  if (FORCE && FORCE === String(C.parade.hash).toLowerCase()) { march = true; S.hot = C.parade.every || 10; FORCE = ''; }
+  paradeWon = C.parade.every > 0 && S.hot > 0 && S.hot % C.parade.every === 0;
   setSlot(G.kind, null); persist(); backup();
+  }
   var starsH = '';
   for (var sk = 0; sk < 3; sk++) starsH += '<span class="st' + (sk < st ? '' : ' off') + '" style="--d:' + (0.45 + sk * 0.35) + 's">★</span>';
-  var wt = march ? C.parade.title.replace('{n}', S.hot) : (C.text.winTitles && C.text.winTitles[st - 1]) || C.text.winTitle;
+  var wt = (C.text.winTitles && C.text.winTitles[st - 1]) || C.text.winTitle;
   var h = '<h2>' + esc(wt) + '</h2><div class="stars">' + starsH + '</div>';
   if (img) h += '<img class="winpic" src="' + esc(img) + '" alt="">';
   if (msg) h += '<p>' + swrap(msg) + '</p>';
@@ -1290,7 +1316,7 @@ function win() {
   var game = G;
   setTimeout(function () {
     if (G !== game || current !== 'game') return;   /* the player moved on */
-    openOv('ovWin'); confetti('win'); bindWin(isLast); if (winWho) meow(winWho); if (march) parade();
+    openOv('ovWin'); confetti('win'); bindWin(isLast); if (winWho) meow(winWho);
     for (var dk = 0; dk < st; dk++) setTimeout((function (q) { return function () { sfx.ding(q); }; })(dk), 560 + dk * 350);
   }, 2200);  /* long enough to read the host's reaction to the last square */
   if (G.kind === 'level') {
@@ -1300,26 +1326,37 @@ function win() {
 }
 function bindWin(isLast) {
   var nx = $('#winNext'), lv = $('#winLevels'), hm = $('#winHome'), rd = $('#winRedo');
-  if (rd) rd.onclick = function () { var id = G.id; closeOv('ovWin'); startLevel(id); };
+  /* presents and parades come between the popup and wherever the player goes next */
+  if (rd) rd.onclick = function () { var id = G.id; closeOv('ovWin'); celebrate(true, function () { startLevel(id); }); };
   if (nx) nx.onclick = function () {
-    closeOv('ovWin');
-    if (isLast) { openFinale(G.id + 1, true); return; }
-    startLevel(G.id + 1);
+    var id = G.id, look = G.preview; closeOv('ovWin');
+    if (isLast) { celebrate(false, function () { openFinale(id + 1, !look); }); return; }
+    celebrate(true, function () { if (look) show('home'); else startLevel(id + 1); });
   };
-  if (lv) lv.onclick = function () { closeOv('ovWin'); show('levels'); };
-  if (hm) hm.onclick = function () { closeOv('ovWin'); var run = streakWon; streakWon = 0; if (run) streakNote(run); show('home'); };
+  if (lv) lv.onclick = function () { closeOv('ovWin'); celebrate(true, function () { show('levels'); }); };
+  if (hm) hm.onclick = function () { closeOv('ovWin'); celebrate(true, function () { show('home'); }); };
 }
 function lose() {
-  pauseTimer(); G.over = true; S.hot = 0; setSlot(G.kind, null); persist(); sfx.lose();
+  pauseTimer(); G.over = true; if (!previewing) S.hot = 0; setSlot(G.kind, null); persist(); sfx.lose();
   $('#loseSheet').innerHTML = '<h2>' + esc(C.text.loseTitle) + '</h2>' + (hostOn ? (function () { var sl = rareSpeaker('lose') || eggRoll() || speak('lose'); loseWho = sl && (sl.voice || sl.name); return sl ? '<div class="catpic wobble" style="width:120px;height:120px">' + sl.face() + '</div><div style="margin:2px 0 8px">' + nameTag(sl) + '</div><div class="bubble up">' + swrap(sl.t) + '</div>' : ''; })() : '') + (C.text.loseText ? '<p>' + esc(C.text.loseText) + '</p>' : '') +
-    '<button class="btn" id="loseRetry">' + esc(C.text.retry) + '</button><button class="btn alt" id="loseBack">' + esc(C.text.backToLevels) + '</button>';
+    '<div class="loserow"><button class="btn" id="loseRetry">' + esc(C.text.retry) + '</button>' + (S.rescues > 0 && C.rescue.every > 0 ? '<button class="btn sky" id="loseRescue">' + esc(C.rescue.icon + ' ' + C.rescue.label) + '<span class="badge">' + S.rescues + '</span></button>' : '') + '</div><button class="btn alt" id="loseBack">' + esc(C.text.backToLevels) + '</button>';
   var game = G;
   setTimeout(function () {
     if (G !== game || current !== 'game') return;
     openOv('ovLose'); if (loseWho) meow(loseWho, true);
     $('#loseRetry').onclick = function () { closeOv('ovLose'); restartCurrent(); };
+    if ($('#loseRescue')) $('#loseRescue').onclick = useRescue;
     $('#loseBack').onclick = function () { closeOv('ovLose'); show(G.kind === 'level' ? 'levels' : 'home'); };
   }, 350);
+}
+/* one life back, and the round goes on from where it stopped. The slips still count against the stars. */
+function useRescue() {
+  if (!G || !G.over || !(S.rescues > 0)) return;
+  if (!previewing) S.rescues--;
+  G.over = false; G.lives = 1; G.history = []; G.pendingTap = {};
+  closeOv('ovLose'); updateStatus(); saveCur(); persist(); backup(); sfx.hint(); frameFx('pulse');
+  var u = C.rescue.used, p = u[Math.floor(Math.random() * u.length)];
+  if (hostOn && p) { showSay({ name: p.name, t: p.line, voice: p.art, isRue: p.art === HOST_ART, face: function () { return art(p.art, true); } }, 'back', 'ok'); G.hold = Date.now() + 4000; meow(p.art); }
 }
 function restartCurrent() {
   if (G.kind === 'level') startLevel(G.id); else startDaily(G.id);
@@ -1333,19 +1370,38 @@ function confetti(inFinale, count) {
     s.style.left = (Math.random() * 100) + 'vw';
     s.style.animationDuration = (2 + Math.random() * 2.2) + 's';
     s.style.animationDelay = (Math.random() * .6) + 's';
-    (inFinale === true ? $('#finale') : inFinale === 'win' ? $('#ovWin') : inFinale === 'note' ? $('#ovNote') : document.body).appendChild(s);
+    (inFinale === true ? $('#finale') : inFinale === 'win' ? $('#ovWin') : inFinale === 'note' ? $('#ovNote') : inFinale === 'parade' ? $('#ovParade') : document.body).appendChild(s);
     setTimeout((function (x) { return function () { x.remove(); }; })(s), 5200);
   }
 }
 
 /* ================= special events: notes, streaks, the parade, the takeover ================= */
-var noteOpen = null, streakWon = 0;
-function openNote(d, n, done) {
+var noteOpen = null, streakWon = 0, rescueWon = false, paradeWon = false;
+function streakGift(n) { var g = C.streak.gifts || []; return g.length ? g[(n / C.streak.every - 1) % g.length] : null; }
+function giveGift(g) { if (!g) return; S.gift = (S.gift || 0) + (g.hints || 0); S.rescues = (S.rescues || 0) + (g.rescues || 0); }
+function giftHtml(g) {
+  if (!g) return '';
+  var a = []; if (g.hints) a.push('+' + g.hints + ' hint' + (g.hints > 1 ? 's' : '') + ' ' + C.icons.hint); if (g.rescues) a.push('+' + g.rescues + ' rescue' + (g.rescues > 1 ? 's' : '') + ' ' + C.rescue.icon);
+  return '<div class="gift">' + a.map(function (x) { return '<span>' + esc(x) + '</span>'; }).join('') + '</div>';
+}
+/* what is due after a win, one thing at a time, then next(). all = false leaves the rescue for after the milestone screen. */
+function celebrate(all, next) {
+  if (paradeWon) { paradeWon = false; openParade(S.hot, function () { celebrate(all, next); }); return; }
+  if (all && rescueWon) { rescueWon = false; rescueNote(function () { celebrate(all, next); }); return; }
+  if (all && streakWon) { var n = streakWon; streakWon = 0; openNote(C.streak, n, null, streakGift(n), function () { celebrate(all, next); }); sfx.win(); return; }
+  next();
+}
+function rescueNote(after) {
+  var F = C.rescue.from, k = (S.said = S.said || {}).rescue || 0, p = F[k % F.length] || {}; S.said.rescue = k + 1; persist();
+  openNote({ title: C.rescue.title, art: p.art || HOST_ART, name: p.name, text: p.line || '', button: C.rescue.button }, 0, null, { rescues: 1 }, after); sfx.win();
+}
+/* done runs before the note closes (to save that it was seen), after runs once it has closed */
+function openNote(d, n, done, gift, after) {
   var put = function (t) { if (Array.isArray(t)) t = t.length ? t[(n ? n / (C.streak.every || 1) - 1 : 0) % t.length] || t[0] : ''; return String(t || '').replace(/\{n\}/g, n || ''); };
   $('#noteSheet').innerHTML = '<h2>' + esc(put(d.title)) + '</h2>' + (d.art ? '<div class="notepic">' + art(d.art, true) + '</div>' : '') + (d.name ? '<span class="nm">' + esc(d.name) + '</span>' : '') +
-    '<div class="bubble up">' + swrap(put(d.text)) + '</div><button class="btn" id="noteOk">' + esc(d.button || 'OK') + '</button>';
+    '<div class="bubble up">' + swrap(put(d.text)) + '</div>' + giftHtml(gift || d.gift) + '<button class="btn" id="noteOk">' + esc(d.button || 'OK') + '</button>';
   noteOpen = d; openOv('ovNote'); confetti('note');
-  $('#noteOk').onclick = function () { noteOpen = null; if (done) done(); closeOv('ovNote'); sfx.win(); cannons(); applyUpdate(); };
+  $('#noteOk').onclick = function () { noteOpen = null; if (done) done(); closeOv('ovNote'); sfx.win(); cannons(); if (after) after(); else applyUpdate(); };
 }
 function mothersDay(d) { return d.getMonth() === 4 && d.getDay() === 0 && d.getDate() > 7 && d.getDate() < 15; }   /* the second Sunday of May */
 function noteSeen(d) { return d.id + (d.on ? '-' + new Date().getFullYear() : ''); }
@@ -1358,15 +1414,20 @@ function noteDue(d) {
 function maybeNote() {
   if (current !== 'home' || noteOpen || document.querySelector('.overlay.active')) return;
   var d = (C.notes || []).filter(noteDue)[0]; if (!d) return;
-  openNote(d, 0, function () { (S.seen = S.seen || {})[noteSeen(d)] = 1; persist(); backup(); });
+  openNote(d, 0, function () { (S.seen = S.seen || {})[noteSeen(d)] = 1; giveGift(d.gift); persist(); backup(); });
 }
-function streakNote(n) { openNote(C.streak, n); sfx.win(); }
-/* the critters march across the bottom of the screen. Taps go through them. */
-function parade() {
-  var list = seededShuffle(C.cats.slice(), 'parade|' + S.hot).slice(0, 14), el = $('#parade');
-  el.innerHTML = '<div class="track">' + list.map(function (c, i) { return '<span style="--i:' + i + '">' + catHtml(c) + '</span>'; }).join('') + '</div>';
-  el.classList.add('on');
-  setTimeout(function () { el.classList.remove('on'); el.innerHTML = ''; }, 11000);
+/* the parade: a screen of its own. Two rows of critters march past, the leader in front. */
+function openParade(n, after) {
+  var P = C.parade, crowd = seededShuffle(C.cats.filter(function (c) { return c.art !== P.lead && c.tier !== 'party'; }), 'parade|' + n).slice(0, 24), props = ['\uD83E\uDD41', '\uD83C\uDFBA', '\uD83C\uDF88', '\uD83C\uDF8A'];
+  var face = function (h, i, c) { return '<span class="' + (c || '') + '" style="--i:' + i + '">' + h + '</span>'; };
+  var row = function (list, lead) { return '<div class="lane"><div class="track">' + (lead ? face(art(P.lead || HOST_ART, true), 0, 'lead') + face('\uD83E\uDD41', 1, 'prop') : '') + list.map(function (c, i) { return face(catHtml(c), i) + (i % 3 === 2 ? face(props[(i / 3 | 0) % 4], i, 'prop') : ''); }).join('') + '</div></div>'; };
+  var t = P.title.replace('{n}', n), h = '', flags = '';
+  t.split(' ').forEach(function (w) { h += '<b>' + w.split('').map(function (ch) { return '<span style="--c:' + candy(h.length + ch.charCodeAt(0)) + '">' + esc(ch) + '</span>'; }).join('') + '</b> '; });
+  for (var i = 0; i < 11; i++) flags += '<path d="M' + (i * 40 - 16) + ' ' + (10 + Math.sin(i / 10 * Math.PI) * 26) + ' h32 l-16 34 z" fill="' + candy(i) + '" stroke="var(--ink)" stroke-width="3" stroke-linejoin="round"/>';
+  $('#ovParade').innerHTML = '<svg class="flags" viewBox="0 0 400 76" preserveAspectRatio="none" aria-hidden="true">' + flags + '</svg><h2>' + h + '</h2><div class="cheer">' + swrap(P.text) + '</div>' + row(crowd.slice(0, 11), true) + row(crowd.slice(11)) + '<button class="btn" id="paradeOk">' + esc(P.button) + '</button>';
+  openOv('ovParade'); sfx.win(); cannons(); meow(P.lead || H.name);
+  var beat = 0, drum = setInterval(function () { if (!$('#ovParade').classList.contains('active') || ++beat > 24) { clearInterval(drum); return; } blip(beat % 4 ? 180 : 120, 70, .09, 'triangle', .16); if (beat % 4 === 0) confetti('parade', 10); }, 420);
+  $('#paradeOk').onclick = function () { closeOv('ovParade'); $('#ovParade').innerHTML = ''; if (after) after(); };
 }
 var takeT = 0;
 function planTakeover() {
@@ -1507,7 +1568,7 @@ function renderSettings() {
   };
   $('#tgReset').onclick = function () {
     if (!resetArmed) { resetArmed = true; renderSettings(); return; }
-    S.done = {}; S.daily = {}; S.cur = S.curDay = null; S.bank = 0; S.hot = 0; delete S.said; delete S.seen; G = null; persist(); backup();
+    S.done = {}; S.daily = {}; S.cur = S.curDay = null; S.bank = 0; S.hot = S.gift = S.rescues = 0; delete S.said; delete S.seen; G = null; persist(); backup();
     closeOv('ovSettings'); show('home');
   };
   $('#setOk').onclick = function () { closeOv('ovSettings'); };
@@ -1541,8 +1602,8 @@ $('#levelGrid').onclick = function (e) {
   actx(); startLevel(i, savedFor(i));
 };
 $('#btnFinale').onclick = function () { openFinale(+($('#btnFinale').dataset.n) || 100); };
-$('#finaleBack').onclick = function () { clearInterval(finaleTimer); startLevel(finaleNext, savedFor(finaleNext)); };
-$('#finaleLevels').onclick = function () { show('levels'); };
+$('#finaleBack').onclick = function () { celebrate(true, function () { clearInterval(finaleTimer); startLevel(finaleNext, savedFor(finaleNext)); }); };
+$('#finaleLevels').onclick = function () { celebrate(true, function () { show('levels'); }); };
 $('#board').addEventListener('click', function (e) {
   if (swipedFlag) { swipedFlag = false; return; }
   var c = e.target.closest('.cell'); if (c) tapCell(+c.dataset.i);
@@ -1635,7 +1696,9 @@ document.addEventListener('click', function (e) { if (e.target.closest && e.targ
 if (FORCE) {
   var fn = (C.notes || []).filter(function (m) { return String(m.hash || '').toLowerCase() === FORCE; })[0];
   if (fn) { FORCE = ''; openNote(fn); }
-  else if (C.streak.every > 0 && FORCE === String(C.streak.hash).toLowerCase()) { FORCE = ''; openNote(C.streak, C.streak.every); }
+  else if (C.streak.every > 0 && FORCE === String(C.streak.hash).toLowerCase()) { FORCE = ''; openNote(C.streak, C.streak.every, null, streakGift(C.streak.every)); }
+  else if (C.parade.every > 0 && FORCE === String(C.parade.hash).toLowerCase()) { FORCE = ''; openParade(C.parade.every); }
+  else if (C.rescue.every > 0 && FORCE === String(C.rescue.hash).toLowerCase()) { FORCE = ''; rescueNote(); }
 }
 show('home'); paintTurn();
 /* ask the phone not to clear the save when it is short on space */
@@ -1645,4 +1708,7 @@ if (FORCE) {
   var fm = [C.finale].concat(C.milestones || []).filter(function (m) { return m.hash && m.every > 0 && String(m.hash).toLowerCase() === FORCE; })[0];
   if (fm) { FORCE = ''; openFinale(fm.offset ? fm.offset : fm.every); }
 }
+/* a party level can be looked at early. Nothing about it is saved. */
+var fy = FORCE && C.parties.filter(function (p) { return String(p.hash || '').toLowerCase() === FORCE; })[0];
+if (fy) { FORCE = ''; previewing = true; startLevel(fy.every - 1); }
 })();

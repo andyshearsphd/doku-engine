@@ -52,7 +52,7 @@ The repo root is itself a working demo game, so you can also just open `index.ht
   - `about`: an About page with a photo and paragraphs
   - `host.duo`: two hosts who answer each other; guest `weight`; `critterOrder: "shuffle"`; voice `style` (bark, squawk, chirp, squeak); `showVersion` (version stamp on the home screen); `theme.dark` and `theme.mode` (dark mode with a switch in Settings); `theme.bubbleOpacity` (see-through speech bubble during a puzzle); `casting.everyoneSpeaks` and a cast entry's `talkArt` (hosts answer when placed, every guest gets a turn, and a quiet one gets the win screen); `lines.found` (reactions that name the critter just found)
   - `sceneLabels`: faint words over a background; `turn`: the picture and words on the screen that covers a phone held sideways
-  - `notes`, `streak`, `parade`, `takeover` and `host.poke`: special events, described next to their defaults in `engine/doku.js`
+  - `notes`, `streak`, `parade`, `takeover`, `rescue`, `parties` and `host.poke`: special events and presents, described next to their defaults in `engine/doku.js`
 
 Leave any of them empty or off and they do nothing. `config.js` in this repo documents every option with comments.
 
@@ -87,7 +87,7 @@ The table shows the engine version each game actually has in its `engine/VERSION
 | Game | Repo | Engine version |
 | --- | --- | --- |
 | Ruedoku | [andyshearsphd/Ruedoku](https://github.com/andyshearsphd/Ruedoku) | 1.18.0 |
-| Boobadoku | [andyshearsphd/Boobadoku](https://github.com/andyshearsphd/Boobadoku) | 1.18.0 |
+| Boobadoku | [andyshearsphd/Boobadoku](https://github.com/andyshearsphd/Boobadoku) | 1.19.0 |
 
 ## Layout
 

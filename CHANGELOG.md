@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.19.0 (2026-12-22)
+
+All optional, off unless a game sets them (Andy asked for options here, and for Ruedoku to stay as it is for now).
+
+- `rescue`: a present after every N levels, handed over after the milestone screen. When the lives run out, a Rescue button beside Try again gives one life back and the round goes on. Slips still count against the stars.
+- Gifts: a note can carry `gift: { hints, rescues }`, and `streak.gifts` is a list taken in turn, one per N days. Gift hints are kept until used, outside `hintCap`, and are spent after the round's own hints. Saved as `S.gift` and `S.rescues`; Reset progress clears both.
+- `parade` is now a full screen of its own after the win popup, with a leader, two rows of critters and a button.
+- `parties`: every N levels, a level of a set size and place with its own cast (critters with tier `party`) and nobody else.
+- `linesKey` on a critter: several critters share one list of lines without repeats.
+- `#hash` previews for the parade, the rescue and a party. Looking at a party level saves nothing.
+- Three new checks in `tests/run.js` (51 in all).
+
 ## 1.18.0 (2026-12-22)
 
 For every game:

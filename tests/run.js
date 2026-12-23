@@ -357,10 +357,39 @@ check('streak: a note after every seventh daily in a row, and only then', async 
     eq(await popup(g), want, 'after day ' + (before + 1)); if (want) eq(await g.text('#noteSheet h2'), (before + 1) + ' days', 'the title'); eq(g.errs, [], 'script errors'); await g.ctx.close();
   }
 });
-check('parade: after every tenth round in a row with three stars, and a slip starts the count over', async () => {
-  const on = (g) => g.page.evaluate(() => document.querySelector('#parade').classList.contains('on')), extra = ';CONFIG.parade={every:10,title:"{n} in a row"};';
-  const g = await open({ extra, save: saveOf({ hot: 9 }) }); await g.openLevels(); await g.level(0); await g.place(0); await g.page.waitForSelector('#ovWin.active', { timeout: 6000 }); eq(await on(g), true, 'the parade on the tenth'); eq(await g.text('#winSheet h2'), '10 in a row', 'the title'); eq((await g.save()).hot, 10, 'the count'); eq(g.errs, [], 'script errors'); await g.ctx.close();
-  const h = await open({ extra, save: saveOf({ hot: 9 }) }); await h.openLevels(); await h.level(0); await h.clicks([h.wrong[0], h.wrong[0]]); await wait(50); await h.place(0); await h.page.waitForSelector('#ovWin.active', { timeout: 6000 }); eq(await on(h), false, 'a parade after a slip'); eq((await h.save()).hot, 0, 'the count after a slip');
+const winNow = async (g) => { await g.place(0); await g.page.waitForSelector('#ovWin.active', { timeout: 6000 }); };
+const press = async (g, sel) => { await g.page.evaluate((s) => document.querySelector(s).click(), sel); await wait(150); };
+check('parade: a screen of its own after every tenth round with three stars, and a slip starts the count over', async () => {
+  const extra = ';CONFIG.parade={every:10,title:"{n} in a row"};CONFIG.levels=[{size:4,maxTier:2},{size:4,maxTier:2}];';
+  const g = await open({ extra, save: saveOf({ hot: 9 }) }); await g.openLevels(); await g.level(0); await winNow(g); eq((await g.save()).hot, 10, 'the count'); await press(g, '#winNext');
+  eq(await popup(g), 'ovParade', 'after the tenth'); eq((await g.text('#ovParade h2')).trim(), '10 in a row', 'the title'); await press(g, '#paradeOk'); await wait(700); eq((await g.view()).title, 'Level 2', 'where the button leads'); eq(await popup(g), '', 'what is still open'); eq(g.errs, [], 'script errors'); await g.ctx.close();
+  const h = await open({ extra, save: saveOf({ hot: 9 }) }); await h.openLevels(); await h.level(0); await h.clicks([h.wrong[0], h.wrong[0]]); await wait(50); await winNow(h); eq((await h.save()).hot, 0, 'the count after a slip'); await press(h, '#winNext'); await wait(500); ok((await popup(h)) !== 'ovParade', 'a parade after a slip');
+});
+check('rescue: earned once per level count, comes after the milestone, and gives one life back on the same board', async () => {
+  const extra = ';CONFIG.rescue={every:2,from:[{name:"A",line:"take it"}],used:[]};CONFIG.finale=Object.assign({},CONFIG.finale,{every:2});CONFIG.milestones=[];CONFIG.parade={every:0};CONFIG.rules=Object.assign({},CONFIG.rules,{lives:2});CONFIG.levels=[0,1,2].map(function(){return{size:4,maxTier:2}});';
+  const g = await open({ extra, save: saveOf({ done: rounds(1) }) }); await g.openLevels(); await g.level(1); await winNow(g); eq((await g.save()).rescues, 1, 'rescues after level 2'); await press(g, '#winNext'); eq((await g.view()).screen, 'finale', 'first the milestone'); eq(await popup(g), '', 'nothing over it');
+  await press(g, '#finaleBack'); eq(await popup(g), 'ovNote', 'then the rescue'); await press(g, '#noteOk'); await wait(700); eq((await g.view()).screen, 'game', 'then the next level'); await press(g, '#gameBack'); await g.level(1); await winNow(g); eq((await g.save()).rescues, 1, 'beating the same level again'); eq(g.errs, [], 'script errors'); await g.ctx.close();
+  const h = await open({ extra, save: saveOf({ rescues: 1 }) }); await h.openLevels(); await h.level(0); await h.clicks([h.right[0], h.right[0]]); for (const i of [0, 1]) { await h.clicks([h.wrong[i], h.wrong[i]]); await wait(40); } await h.page.waitForSelector('#ovLose.active'); const before = await h.board(); await press(h, '#loseRescue');
+  eq([await popup(h), await h.lives(), await h.board(), (await h.save()).rescues], ['', 1, before, 0], 'popup, lives, board and rescues left'); await h.page.reload(); await wait(300); await press(h, '#btnContinue'); await wait(600); eq([await h.lives(), await h.board()], [1, before], 'after leaving and coming back');
+  await h.clicks([h.wrong[2], h.wrong[2]]); await h.page.waitForSelector('#ovLose.active'); eq(await h.page.evaluate(() => !!document.querySelector('#loseRescue')), false, 'a rescue button with none left'); eq(h.errs, [], 'script errors');
+});
+check('gifts: hints from the streak and from notes are kept, and are used last', async () => {
+  const g = await open({ events: true, extra: ';CONFIG.takeover={enabled:false};CONFIG.rescue={every:50};CONFIG.notes=[{id:"b",title:"Hi",text:"x",gift:{hints:3,rescues:1}}];CONFIG.rules=Object.assign({},CONFIG.rules,{hints:1,hintCap:3});CONFIG.levels=[{size:8,maxTier:2}];' });
+  await press(g, '#noteOk'); let s = await g.save(); eq([s.gift, s.rescues], [3, 1], 'hints and rescues from the note'); await g.openLevels(); await g.level(0); eq(await g.text('#hintBadge'), '4', 'the badge');
+  await press(g, '#btnHint'); eq((await g.save()).gift, 3, 'gifts after the free hint'); await press(g, '#btnHint'); eq((await g.save()).gift, 2, 'gifts after one more'); await press(g, '#btnRestart'); await press(g, '#btnRestart'); await wait(600); eq(await g.text('#hintBadge'), '3', 'the badge in the next round'); eq(g.errs, [], 'script errors'); await g.ctx.close();
+  for (const [before, want] of [[6, 3], [13, 6], [20, 10], [27, 3], [7, 0]]) {
+    const daily = {}, d = new Date(); for (let k = 0; k < before; k++) { d.setDate(d.getDate() - 1); daily[d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0')] = { t: 60, stars: 3 }; }
+    const h = await open({ extra: ';CONFIG.parade={every:0};CONFIG.streak={every:7,gifts:[{hints:3},{hints:6},{hints:10}],title:"{n}",text:"x"};', save: saveOf({ daily }) }); await h.tap('#btnDaily'); await h.page.waitForFunction(() => document.querySelector('#game').classList.contains('active')); await wait(200);
+    h.right = await h.page.evaluate(() => { const p = window.__puz[window.__puz.length - 1]; return p.sol.map((c, r) => r * p.n + c); }); await winNow(h); eq((await h.save()).gift, want, 'hints on day ' + (before + 1)); await h.ctx.close();
+  }
+});
+check('party: a level with its own cast and nobody else, and a look at it saves nothing', async () => {
+  const extra = ';CONFIG.host=Object.assign({},CONFIG.host,{enabled:true});CONFIG.cats=CONFIG.cats.filter(function(c){return c.tier!=="party"}).concat([1,2,3,4,5].map(function(i){return{name:"P"+i,art:"p"+i,color:"#fff",tier:"party",party:"p",linesKey:"p",lines:["yip"]}}));CONFIG.casting=Object.assign({},CONFIG.casting,{enabled:true,everyoneSpeaks:true,placeChance:0});CONFIG.parties=[{id:"p",every:3,size:5,title:"Party",hash:"party"}];CONFIG.levels=[];';
+  const g = await open({ extra, hash: '#party', save: saveOf({ done: rounds(1), gift: 2 }) }); await wait(700); eq((await g.view()).title, 'Party', 'the title');
+  g.right = await g.page.evaluate(() => { const p = window.__puz[window.__puz.length - 1]; return p.sol.map((c, r) => r * p.n + c); }); eq(g.right.length, 5, 'the size');
+  for (const i of g.right.slice(0, 4)) { await g.clicks([i, i]); await wait(40); eq((await g.text('#hostSay')).trim(), 'yip', 'what they say'); ok(/^P\d$/.test(await g.text('#hostAv .nm')), 'who is there: ' + await g.text('#hostAv .nm')); }
+  await winNow(g); const s = await g.save(); eq([Object.keys(s.done).length, s.gift, s.cur], [1, 2, null], 'levels done, gifts and level in progress after a look'); eq(g.errs, [], 'script errors'); await g.ctx.close();
+  const h = await open({ extra, save: saveOf({ done: rounds(1) }) }); await h.openLevels(); await h.level(1); await h.place(2); const names = await h.page.evaluate(() => document.querySelector('#hostAv .nm').textContent); ok(!/^P\d$/.test(names), 'a party guest on an ordinary level'); eq(h.errs, [], 'script errors');
 });
 check('poke and takeover: the host loses patience, and a takeover lets taps through', async () => {
   const a = (CFG.host && CFG.host.art) || '';

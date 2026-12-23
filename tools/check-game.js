@@ -13,14 +13,14 @@ function engineDefaults() {
 // settings that are real but have no default. A key ending in * means "anything goes below here".
 const EXTRA = { theme: ['dark', 'mode', 'floaters', 'bubbleOpacity'], host: ['rueChance', 'poke'], rare: ['winLines', 'loseLines'], casting: ['everyoneSpeaks'], '': ['milestones', 'levels'] };
 const OPEN = ['sceneLabels', 'host.poke', 'host.lines', 'casting.mix', 'audio.voices', 'theme.dark'];
-const CAT = ['name', 'art', 'color', 'image', 'sound', 'line', 'tier', 'places', 'lines', 'winLines', 'talkArt'];
+const CAT = ['name', 'art', 'color', 'image', 'sound', 'line', 'tier', 'places', 'lines', 'winLines', 'talkArt', 'party', 'linesKey'];
 const CAMEO = ['name', 'art', 'image', 'chance', 'hash', 'line', 'places'];
 const GUEST = ['name', 'art', 'images', 'lines', 'weight'];
 const MILE = ['every', 'offset', 'hash', 'art', 'name', 'buttonLabel', 'title', 'sub', 'quote', 'more', 'playOn'];
-const NOTE = ['id', 'hash', 'art', 'name', 'title', 'text', 'button', 'from', 'until', 'on'], POKE = ['taps', 'name', 'art', 'line', 'out'];
+const NOTE = ['id', 'hash', 'art', 'name', 'title', 'text', 'button', 'from', 'until', 'on', 'gift'], PARTY = ['id', 'every', 'size', 'place', 'title', 'hash', 'say'], POKE = ['taps', 'name', 'art', 'line', 'out'];
 const LEVEL = ['size', 'starter', 'maxTier', 'title', 'message', 'image'];
 const MOMENTS = ['welcome', 'start', 'daily', 'back', 'place', 'found', 'mark', 'wrong', 'hint', 'undo', 'idle', 'win', 'lose'];
-const TIERS = ['always', 'fave', 'good', 'rare'], STYLES = ['meow', 'bark', 'squawk', 'chirp', 'squeak'];
+const TIERS = ['always', 'fave', 'good', 'rare', 'party'], STYLES = ['meow', 'bark', 'squawk', 'chirp', 'squeak'];
 
 exports.checkGame = function (dir, tweak) {
   const errors = [], notes = [], bad = (m) => errors.push(m), note = (m) => notes.push(m);
@@ -81,6 +81,10 @@ exports.checkGame = function (dir, tweak) {
   // special events
   list(C.notes).forEach((n) => { const who = 'note ' + n.id; keys(n, NOTE, who); art(n.art, who); if (!n.id) bad('a note has no id, so it would show every time'); if (!n.title || !n.text) bad(who + ' needs a title and a text'); if (n.on && n.on !== 'mothersday' && !/^\d\d-\d\d$/.test(n.on)) bad(who + ': on must look like "07-09", or be "mothersday"'); ['from', 'until'].forEach((k) => { if (n[k] && !/^\d{4}-\d\d-\d\d$/.test(n[k])) bad(who + ': ' + k + ' must look like "2026-12-25"'); }); });
   if (is(H.poke)) { list(H.poke.steps).forEach((p) => { keys(p, POKE, 'host.poke'); art(p.art, 'host.poke'); if (!(p.taps > 0) || !p.line) bad('host.poke: every step needs taps and a line'); }); if (H.poke.after) art(H.poke.after.art, 'host.poke.after'); }
+  list(C.parties).forEach((p) => { const who = 'party ' + p.id, n = cats.filter((c) => c.tier === 'party' && c.party === p.id).length; keys(p, PARTY, who); if (!(p.every > 0)) bad(who + ': every must be a number above 0'); if (n !== p.size) bad(who + ' has ' + n + ' critters for a ' + p.size + ' by ' + p.size + ' board'); if (p.place && ids.indexOf(p.place) < 0) bad(who + ': no place called "' + p.place + '"' + near(p.place, ids)); if (p.say) art(p.say.art, who); });
+  cats.forEach((c) => { if (c.tier === 'party' && !list(C.parties).some((p) => p.id === c.party)) bad(c.name + ': no party called "' + c.party + '"'); });
+  if (C.rescue) list(C.rescue.from).concat(list(C.rescue.used)).forEach((p) => { art(p.art, 'rescue'); if (!p.line) bad('rescue: ' + p.name + ' has no line'); });
+  if (C.parade) art(C.parade.lead, 'parade');
   if (C.streak) art(C.streak.art, 'streak'); if (C.turn) art(C.turn.art, 'turn');
   if (C.takeover && C.takeover.enabled) { art(C.takeover.art, 'takeover'); if (!list(C.takeover.lines).length) bad('the takeover is on but has no lines'); }
   for (const s in C.sceneLabels || {}) if (scenes.indexOf(s) < 0) bad('sceneLabels: no scene called "' + s + '"' + near(s, scenes));
