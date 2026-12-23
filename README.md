@@ -88,7 +88,7 @@ The table shows the engine version each game actually has in its `engine/VERSION
 | Game | Repo | Engine version |
 | --- | --- | --- |
 | Ruedoku | [andyshearsphd/Ruedoku](https://github.com/andyshearsphd/Ruedoku) | 1.18.0 |
-| Boobadoku | [andyshearsphd/Boobadoku](https://github.com/andyshearsphd/Boobadoku) | 1.24.0 |
+| Boobadoku | [andyshearsphd/Boobadoku](https://github.com/andyshearsphd/Boobadoku) | 1.25.0 |
 
 ## Layout
 

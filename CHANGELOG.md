@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.25.0 (2026-12-23)
+
+- `album.foot` (empty by default): a line under the last picture in the album. Covered by the album sections check.
+
 ## 1.24.0 (2026-12-23)
 
 - `pieces` on a note: what falls while it is open, such as snow.

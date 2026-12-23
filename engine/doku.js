@@ -88,7 +88,7 @@ var DEFAULTS = {
   /* album: a page of everyone, filled in as the player finds them. first and last: note popups (see notes) for the last one found */
   /* groups (optional): sections of the page, in order, [{ id, title }]. A critter with group: 'x' goes under id 'x', the rest under the
      section without an id. Everyone is in alphabetical order inside a section. */
-  album: { enabled: false, button: 'Album', title: 'Family album', text: '{n} of {all} found', unknown: '???', groups: [], done: null,
+  album: { enabled: false, button: 'Album', title: 'Family album', text: '{n} of {all} found', unknown: '???', groups: [], foot: '' /* a line under the last picture */, done: null,
     /* parade (optional): everyone in the game marches past while two hosts call it from a desk. { title, hash, replay, skip, end,
        desk: [{name, art}, {name, art}], script: [{name, line, at}] }. at is the drawing id of a critter, or a party's id: that line
        is said as they go by. The first at leads the march and the last one closes it, stopping in the middle. */
@@ -1490,6 +1490,7 @@ function renderAlbum() {
   $('#albumGrid').innerHTML = groups.length ? groups.map(function (g) {
     return '<h3>' + esc(g.title) + '</h3>' + order.filter(function (k) { var id = C.cats[k].group; return g.id ? id === g.id : !id || !known(id); }).map(snap).join('');
   }).join('') : order.map(snap).join('');
+  if (C.album.foot) $('#albumGrid').insertAdjacentHTML('beforeend', '<p class="foot">' + swrap(C.album.foot) + '</p>');
 }
 function openSnap(c) {
   var n = (S.met || {})[catKey(c)] || 0, homes = (c.places || []).map(function (p) { return (PLACES.filter(function (x) { return x.id === p; })[0] || {}).name; }).filter(Boolean);

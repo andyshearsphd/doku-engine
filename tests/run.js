@@ -410,10 +410,10 @@ check('album: fills in as critters are found, and says so when everyone has been
   await press(g, '#btnAlbumHome'); eq(await g.page.evaluate(() => document.querySelectorAll('.snap.unmet').length), 0, 'strangers left'); await press(g, '.snap'); ok(/Found 1 time/.test(await g.text('#noteSheet')) && /hi 1/.test((await g.text('#noteSheet')).replace(/\u00a0/g, ' ')), 'the picture: ' + await g.text('#noteSheet')); await press(g, '#noteOk'); await press(g, '#albumBack'); eq(await popup(g), '', 'the note comes only once'); eq(g.errs, [], 'script errors');
 });
 check('album sections: the right ones under each heading, alphabetical, nobody left out', async () => {
-  const extra = ';CONFIG.album={enabled:true,groups:[{title:"Ours"},{id:"f",title:"Theirs"}]};CONFIG.cats=[["Zed"],["Bo","f"],["Amy"],["Al","f"],["Mo"]].map(function(x,i){return{name:x[0],group:x[1],art:"c"+i,color:"#fff",lines:["hi"]}});';
+  const extra = ';CONFIG.album={enabled:true,foot:"The end",groups:[{title:"Ours"},{id:"f",title:"Theirs"}]};CONFIG.cats=[["Zed"],["Bo","f"],["Amy"],["Al","f"],["Mo"]].map(function(x,i){return{name:x[0],group:x[1],art:"c"+i,color:"#fff",lines:["hi"]}});';
   const met = {}; for (let i = 0; i < 5; i++) met['c' + i] = 1;
   const g = await open({ extra, save: saveOf({ met }) }); await press(g, '#btnAlbumHome');
-  eq(await g.page.evaluate(() => [...document.querySelectorAll('#albumGrid > *')].map((e) => (e.tagName === 'H3' ? '#' : '') + (e.querySelector('.cp') || e).textContent)), ['#Ours', 'Amy', 'Mo', 'Zed', '#Theirs', 'Al', 'Bo'], 'the page'); eq(g.errs, [], 'script errors');
+  eq(await g.page.evaluate(() => [...document.querySelectorAll('#albumGrid > *')].map((e) => (e.tagName === 'H3' ? '#' : '') + (e.querySelector('.cp') || e).textContent)), ['#Ours', 'Amy', 'Mo', 'Zed', '#Theirs', 'Al', 'Bo', 'The end'], 'the page'); eq(g.errs, [], 'script errors');
 });
 check('parade of everyone: all but the hosts march once, cued ones pass on their line, then the gift, and the album replays it', async () => {
   const script = [['A', 'Welcome'], ['B', 'First', 'c3'], ['A', 'x'], ['B', 'Middle', 'c7'], ['A', 'x'], ['B', 'Little ones', 'p'], ['A', 'x'], ['Last', 'ME', 'c9'], ['A', 'Bye']].map(([name, line, at]) => ({ name, line, at }));
