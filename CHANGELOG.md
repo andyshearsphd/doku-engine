@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.21.2 (2026-12-22)
+
+- The milestone button on the Levels screen shows only while there is a celebration that has not been opened, and beating that level again offers the next level instead. Saved as `S.opened`. One new check (57 in all).
+
 ## 1.21.1 (2026-12-22)
 
 - `chase` is harder: the runner is smaller, quicker, runs while showing, and sometimes sits still to bait a tap before bolting. New settings `up`, `fake` and `size`; 6 catches in 11 by default.

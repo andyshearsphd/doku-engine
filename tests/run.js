@@ -297,6 +297,12 @@ check('milestones: Play on goes to the first level not beaten and keeps its boar
   await g.tap('#gameBack'); await wait(80); await g.page.evaluate(() => document.querySelector('#btnFinale').click()); await wait(100); eq((await g.view()).screen, 'finale', 'milestone button');
   await g.page.evaluate(() => document.querySelector('#finaleBack').click()); await wait(900); eq([(await g.save()).cur.idx, await g.board()], [at, b], 'level and board');
 });
+check('milestones: the button goes away once opened, and beating the level again offers the next level', async () => {
+  const extra = ';CONFIG.finale=Object.assign({},CONFIG.finale,{every:2});CONFIG.milestones=[];CONFIG.rescue={every:0};CONFIG.parade={every:0};CONFIG.levels=[0,1,2].map(function(){return{size:4,maxTier:2}});';
+  const g = await open({ extra, save: saveOf({ done: rounds(1) }) }); const shown = () => g.page.evaluate(() => { const b = document.querySelector('#btnFinale'); return b.classList.contains('hidden') ? 0 : +b.dataset.n; });
+  await g.openLevels(); await g.level(1); await winNow(g); await press(g, '#winLevels'); eq(await shown(), 2, 'skipped, so still there'); await press(g, '#btnFinale'); eq((await g.view()).screen, 'finale', 'it opens'); await press(g, '#finaleLevels'); eq(await shown(), 0, 'after opening it');
+  await g.level(1); await winNow(g); const next = await g.text('#winNext'); await press(g, '#winNext'); await wait(600); eq((await g.view()).screen, 'game', 'after beating it again (the button said ' + next + ')'); await g.page.reload(); await wait(300); await g.openLevels(); eq(await shown(), 0, 'on the next visit'); eq(g.errs, [], 'script errors');
+});
 check('settings in config.js: autoMarks, hints and finale.every are followed', async () => {
   for (const on of [true, false]) { const g = await open({ extra: `;CONFIG.rules.autoMarks=${on};` }); await g.tap('#btnSettingsHome'); eq(await g.text('#tgAssist'), on ? 'On' : 'Off', 'Auto mark on a fresh start with autoMarks ' + on); await g.ctx.close(); }
   const p = await open({ extra: ';CONFIG.rules.autoMarks=true;', save: saveOf({ auto: false }) }); await p.tap('#btnSettingsHome'); eq(await p.text('#tgAssist'), 'Off', "the player's own choice"); await p.ctx.close();

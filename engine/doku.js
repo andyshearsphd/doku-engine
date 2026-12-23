@@ -252,7 +252,7 @@ function cleanSave(o) {
   out.cur = isObj(c) && Array.isArray(c.cells) && c.kind === 'level' && num(c.idx, -1) >= 0 ? c : null;
   if (o.mode !== 'light' && o.mode !== 'dark') delete out.mode;
   if (!isObj(o.said)) delete out.said;
-  if (!isObj(o.seen)) delete out.seen; if (!isObj(o.met)) delete out.met;
+  if (!isObj(o.seen)) delete out.seen; if (!isObj(o.met)) delete out.met; if (!isObj(o.opened)) delete out.opened;
   out.hot = Math.max(0, Math.round(num(o.hot, 0))); out.gift = Math.max(0, Math.round(num(o.gift, 0))); out.rescues = Math.max(0, Math.round(num(o.rescues, 0)));
   return out;
 }
@@ -896,9 +896,9 @@ function renderLevels() {
       (un ? (i + 1) : '🔒') + '<small>' + stars + '</small></button>';
   }
   g.innerHTML = h;
-  /* the button for the last milestone the player reached */
+  /* a milestone that was reached but never opened, the latest first. Once opened it is gone. */
   var fb = $('#btnFinale'), top = 0, fd = null;
-  for (var m = lastDone() + 1; m > 0 && !top; m--) if (S.done[m - 1] && (fd = finaleDef(m))) top = m;
+  for (var m = lastDone() + 1; m > 0 && !top; m--) if (S.done[m - 1] && !(S.opened || {})[m] && (fd = finaleDef(m))) top = m;
   fb.textContent = (fd && fd.buttonLabel) || C.finale.buttonLabel;
   fb.classList.toggle('hidden', !top);
   fb.dataset.n = top;
@@ -1294,7 +1294,7 @@ function win() {
     var prev = S.done[G.id];
     if (!prev || st > prev.stars || (st === prev.stars && t < prev.t)) S.done[G.id] = { t: t, stars: Math.max(st, prev ? prev.stars : 0) };
     if (!prev && C.rescue.every > 0 && (G.id + 1) % C.rescue.every === 0) { rescueWon = true; S.rescues++; }
-    isLast = !!finaleDef(G.id + 1);
+    isLast = !!finaleDef(G.id + 1) && !(S.opened || {})[G.id + 1];   /* a present is only a present once */
     nextLabel = isLast ? (finaleDef(G.id + 1).buttonLabel || C.finale.buttonLabel) : C.text.next;
   } else {
     var ms = C.daily.messages && C.daily.messages.length ? C.daily.messages : [''];
@@ -1640,6 +1640,7 @@ function finaleDef(n) {
 function openFinale(n, won) {
   finaleN = (typeof n === 'number' && n > 0) ? n : (C.finale.every || 100);
   finaleNext = won && !S.done[finaleN] ? finaleN : firstOpen();
+  if (S.done[finaleN - 1]) { (S.opened = S.opened || {})[finaleN] = 1; persist(); }   /* not when it is only looked at with a test hash */
   var def = finaleDef(finaleN) || C.finale;
   var t = def.title || 'You Won!', h = '';
   for (var k = 0; k < t.length; k++) h += '<span style="--i:' + k + ';--c:' + candy(k) + '">' + (t[k] === ' ' ? '&nbsp;' : esc(t[k])) + '</span>';
@@ -1741,7 +1742,7 @@ function renderSettings() {
   };
   $('#tgReset').onclick = function () {
     if (!resetArmed) { resetArmed = true; renderSettings(); return; }
-    S.done = {}; S.daily = {}; S.cur = S.curDay = null; S.bank = 0; S.hot = S.gift = S.rescues = 0; delete S.said; delete S.seen; delete S.met; G = null; persist(); backup();
+    S.done = {}; S.daily = {}; S.cur = S.curDay = null; S.bank = 0; S.hot = S.gift = S.rescues = 0; delete S.said; delete S.seen; delete S.met; delete S.opened; G = null; persist(); backup();
     closeOv('ovSettings'); show('home');
   };
   $('#setOk').onclick = function () { closeOv('ovSettings'); };
