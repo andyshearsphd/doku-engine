@@ -14,8 +14,8 @@ Read `ARCHITECTURE.md` for the code map, `README.md` for usage, `ROADMAP.md` for
 ## Repos
 
 - `andyshearsphd/doku-engine`: this repo. Versioned by the `VERSION` file, `CHANGELOG.md` and commit messages (no git tags), like Kombat-engine.
-- `andyshearsphd/Ruedoku`: game 1, a cat puzzle gift for his partner. Live at https://andyshearsphd.github.io/Ruedoku/. Built on engine 1.26.0 (see its `engine/VERSION`), its own version in `config.js` `build` (v76 at last update). Starts in light mode. Never change its `seed` ("ruedoku-2026") or `title` ("Ruedoku").
-- `andyshearsphd/Boobadoku`: game 2, a puzzle game for Andy's other partner. Built on engine 1.25.0 (v47). Starts in dark mode. 27 board critters plus 12 cameo dogs, duo hosts Cunty and Tiddies, Gene as a frequent guest. Personal text stays in that repo, never here. Its `seed` ("boobadoku-2026") and `title` ("Boobadoku") must never change once it is gifted.
+- `andyshearsphd/Ruedoku`: game 1, a cat puzzle gift for his partner. Live at https://andyshearsphd.github.io/Ruedoku/. Built on engine 1.27.0 (see its `engine/VERSION`), its own version in `config.js` `build` (v77 at last update). Starts in light mode. Never change its `seed` ("ruedoku-2026") or `title` ("Ruedoku").
+- `andyshearsphd/Boobadoku`: game 2, a puzzle game for Andy's other partner. Built on engine 1.27.0 (v48). Starts in dark mode. 64 critters, duo hosts Cunty and Tiddies, Gene as a frequent guest. Personal text stays in that repo, never here. Its `seed` ("boobadoku-2026") and `title` ("Boobadoku") must never change once it is gifted.
 
 ## Workflow
 

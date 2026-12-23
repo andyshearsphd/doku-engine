@@ -21,7 +21,10 @@ var DEFAULTS = {
     palette: ['#ff9ab5', '#ffc27a', '#ffe66d', '#8ee4a4', '#6ee7f0', '#5aa0ff', '#a672ee', '#ff9de6', '#f2b88a', '#7edcc1'],
     font: 'ui-rounded, "SF Pro Rounded", -apple-system, system-ui, "Helvetica Neue", sans-serif', fontFile: '', icon: ''
   },
-  icons: { life: '\uD83D\uDC1F', hint: '\uD83D\uDCA1', undo: '\u21A9', mark: '\u00D7', confetti: ['\uD83D\uDC3E', '\uD83D\uDC96', '\u2728', '\uD83D\uDC1F', '\u2B50'], floaters: ['\uD83D\uDC3E', '\u2728', '\uD83D\uDC96', '\u2B50'] },
+  /* lives (optional): the icon for a round, by who has the most critters on the board: { cat: '..', dog: '..', party: '..' }. A critter
+     says what it is with kind, party is for a party level, and a tie mixes the icons. livesWeight: { bird: 2 } makes a kind that is
+     rare in the cast count for more, or it would never lead. */
+  icons: { life: '\uD83D\uDC1F', lives: {}, livesWeight: {}, hint: '\uD83D\uDCA1', undo: '\u21A9', mark: '\u00D7', confetti: ['\uD83D\uDC3E', '\uD83D\uDC96', '\u2728', '\uD83D\uDC1F', '\u2B50'], floaters: ['\uD83D\uDC3E', '\u2728', '\uD83D\uDC96', '\u2B50'] },
   cats: [
     { name: 'Critter One', color: '#ffb36b', image: '', sound: '', line: '' },
     { name: 'Critter Two', color: '#a9b6c4', image: '', sound: '', line: '' },
@@ -40,7 +43,7 @@ var DEFAULTS = {
   },
   cameos: [],
   rare: { enabled: false, name: 'Surprise', art: '', color: '#cf9560', image: '', chance: 0.001, hash: 'rare', line: '' },
-  rules: { allowDiagonalTouch: false, lives: 3, hints: 1, hintCap: 3, autoMarks: false, unlockAll: false, doubleTapMs: 450 },
+  rules: { allowDiagonalTouch: false, lives: 3, hints: 1, autoMarks: false, unlockAll: false, doubleTapMs: 450 },
   about: { photo: '', caption: '', paragraphs: [] },
   text: {
     play: 'Play', continueGame: 'Continue', daily: 'Daily puzzle', levels: 'Levels', settings: 'Settings', help: 'How to play', helpShort: 'Help',
@@ -48,6 +51,7 @@ var DEFAULTS = {
     next: 'Next level', retry: 'Try again', backToLevels: 'Levels', loading: 'Setting up the board...',
     allDone: 'You finished every level!', celebrate: '{name} approves.',
     howTo: ['Every row gets exactly one critter.', 'Every column gets one too.', 'So does every colored region.', 'Tap a square to put an X where a critter can\'t go. Double tap to place one there.'],
+    loseTitles: {},   /* the lose popup's title by who the lives belong to: { cat, dog, party, mix }. Without one, loseTitle */
     noTouchAt: 3,   /* how many points of howTo come before noTouch */
     noTouch: 'No two critters can sit next to each other, not even diagonally.',
     tipDouble: 'Tap to mark {mark}, double tap for a critter',
@@ -76,7 +80,7 @@ var DEFAULTS = {
   notes: [],
   /* streak: a popup after the daily puzzle, every N days in a row. text, name and art may be lists, taken in turn together. {n} is the count. */
   /* gifts: a note or the streak can hand over presents. gift: { hints: 3, rescues: 1 }. For the streak, gifts is a list taken
-     in turn. Gift hints are used after the round's own hints and are kept until used. */
+     in turn. The hints go on the pile and are kept until used. */
   streak: { every: 0, gifts: [], art: '', name: '', title: '{n} days in a row!', text: '', button: 'OK', hash: 'streak' },
   /* parade: the critters march past after every N rounds in a row with three stars. lead goes first. extra: drawings of guests who
      are not on the board. last: a drawing that comes at the very end. A small crowd walks in one row. */
@@ -256,7 +260,7 @@ function cleanRounds(o, keyOk) {
 /* turn whatever was stored into a complete save, so a missing or odd piece can never break a screen */
 function cleanSave(o) {
   var c = o.cur, day = /^\d{4}-\d\d-\d\d$/, out = Object.assign({}, o, {
-    done: cleanRounds(o.done, /^\d+$/), daily: cleanRounds(o.daily, day), bank: Math.max(0, num(o.bank, 0)),
+    done: cleanRounds(o.done, /^\d+$/), daily: cleanRounds(o.daily, day),
     sound: typeof o.sound === 'boolean' ? o.sound : true, auto: typeof o.auto === 'boolean' ? o.auto : !!C.rules.autoMarks, patterns: o.patterns === true
   });
   /* two rounds can be in progress at once: cur is the level, curDay is the daily. Up to 1.13.2 one slot (cur) held either. */
@@ -266,7 +270,10 @@ function cleanSave(o) {
   if (o.mode !== 'light' && o.mode !== 'dark') delete out.mode;
   if (!isObj(o.said)) delete out.said;
   if (!isObj(o.seen)) delete out.seen; if (!isObj(o.met)) delete out.met; if (!isObj(o.opened)) delete out.opened;
-  out.hot = Math.max(0, Math.round(num(o.hot, 0))); out.gift = Math.max(0, Math.round(num(o.gift, 0))); out.rescues = Math.max(0, Math.round(num(o.rescues, 0)));
+  out.hot = Math.max(0, Math.round(num(o.hot, 0))); 
+  /* pile: every hint she has. Before 1.27.0 there were a bank, gifts and one free hint a round: they all go in the pile, once. */
+  out.pile = Math.max(0, Math.round(typeof o.pile === 'number' ? num(o.pile, 0) : num(o.bank, 0) + num(o.gift, 0) + (isObj(o.cur) || Object.keys(out.done).length ? baseHints() : 0)));
+  delete out.bank; delete out.gift; out.rescues = Math.max(0, Math.round(num(o.rescues, 0)));
   return out;
 }
 function storeGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
@@ -985,12 +992,9 @@ function startDaily(date, restore) {
     newGame('daily', date, puz, C.text.daily, fresh ? null : restore);
   }, 'home');
 }
-/* hints per round and the most that can be banked. 0 is a real answer: no free hint. */
+/* Hints are one pile (S.pile) shared by every round, with no limit. A round started with an empty pile adds rules.hints to it,
+   a win with three stars adds one, and presents add theirs. A look with a test hash has its own count and changes nothing. */
 function baseHints() { return Math.max(0, num(C.rules.hints, 1)); }
-function capHints() { return Math.max(baseHints(), num(C.rules.hintCap, 3)); }
-/* a round picked up again: the free hints it had left, plus what is in the bank now. The bank is shared with the other round
-   in progress, so a saved count could be out of date. */
-function restoredHints(h) { h = Math.max(0, num(h, baseHints())); return h >= baseHints() ? Math.min(capHints(), baseHints() + S.bank) : h; }
 /* which puzzle a saved board belongs to */
 function puzId(puz) { return Engine.hashString(JSON.stringify([puz.reg, puz.sol])); }
 function fits(save, puz) {
@@ -1008,7 +1012,7 @@ function newGame(kind, id, puz, title, restore) {
   if (lv && lv.starter && puz.starter) { var si = puz.starter.r * n + puz.starter.c; cells[si] = 2; locked[si] = 1; }
   G = {
     preview: previewing, kind: kind, id: id, puz: puz, title: title, cells: cells, locked: locked, history: [],
-    lives: C.rules.lives, hints: Math.min(capHints(), baseHints() + (S.bank || 0)), hintsUsed: 0, mistakes: 0,
+    lives: C.rules.lives, look: Math.max(baseHints(), S.pile), hintsUsed: 0, mistakes: 0,
     elapsed: 0, t0: Date.now(), running: false, over: false, pendingTap: {}, combo: 0, ollie: -1, pz: puzId(puz)
   };
   var place = placeFor(kind, id); G.place = place ? place.id : '';
@@ -1018,10 +1022,11 @@ function newGame(kind, id, puz, title, restore) {
   var ollieNew = false;
   if (restore && restore.cells && restore.cells.length === cells.length) {
     for (var i = 0; i < cells.length; i++) cells[i] = restore.cells[i];
-    G.lives = restore.lives; G.hints = restoredHints(restore.hints); G.hintsUsed = restore.hintsUsed || 0;
+    G.lives = restore.lives; G.hintsUsed = restore.hintsUsed || 0;
     G.owed = restore.owed || null; G.mistakes = restore.mistakes || 0; G.elapsed = restore.elapsed || 0; G.credit = restore.credit || {}; G.ollie = restore.ollie == null ? -1 : restore.ollie;
     for (var ci = 0; ci < cells.length; ci++) if (cells[ci] === 2) G.credit[ci] = 1;
   }
+  if (!restore && !previewing && S.pile <= 0) { S.pile = baseHints(); persist(); }
   if (!restore) {
     var rareHash = String(RARE.hash || RARE.name || '').toLowerCase();
     var forceO = !!RARE.enabled && FORCE === rareHash; if (forceO) FORCE = '';
@@ -1062,7 +1067,7 @@ function saveCur() {
   if (!G || G.preview) return;   /* nothing loaded yet, or only a look: leave the saved game alone */
   if (G.over) { setSlot(G.kind, null); persist(); return; }
   setSlot(G.kind, { pz: G.pz, kind: G.kind, idx: G.kind === 'level' ? G.id : undefined, date: G.kind === 'daily' ? G.id : undefined,
-    cells: Array.prototype.slice.call(G.cells), lives: G.lives, hints: G.hints, hintsUsed: G.hintsUsed, mistakes: G.mistakes, elapsed: elapsed(), credit: G.credit, ollie: G.ollie, owed: G.owed });
+    cells: Array.prototype.slice.call(G.cells), lives: G.lives, hintsUsed: G.hintsUsed, mistakes: G.mistakes, elapsed: elapsed(), credit: G.credit, ollie: G.ollie, owed: G.owed });
   persist();
 }
 
@@ -1175,15 +1180,25 @@ function recomputeAuto() {
   changed.forEach(paintCell);
 }
 
+/* what the crowd on this board is mostly made of: one kind, or several when it is a tie */
+function crowd() {
+  if (G.crowd) return G.crowd;
+  var L = C.icons.lives || {}, n = {}, top = 0, k;
+  for (var g = 0; g < G.puz.n; g++) { var c = catForRegion(g); k = c.tier === 'party' ? 'party' : c.kind; if (c !== OLLIE && L[k]) top = Math.max(top, n[k] = (n[k] || 0) + num((C.icons.livesWeight || {})[k], 1)); }
+  G.crowd = []; for (k in L) if (n[k] === top && top) G.crowd.push(k);
+  return G.crowd;
+}
+function lifeIcon(i) { var w = crowd(); return w.length ? C.icons.lives[w[i % w.length]] : C.icons.life; }
+function loseTitle() { var w = crowd(), T = C.text.loseTitles || {}; return (w.length > 1 ? T.mix : T[w[0]]) || C.text.loseTitle; }
 function updateStatus() {
   var lv = $('#lives');
   if (C.rules.lives > 0) {
     var h = '';
-    for (var i = 0; i < C.rules.lives; i++) h += '<span class="' + (i < G.lives ? '' : 'lost') + '">' + esc(C.icons.life) + '</span>';
+    for (var i = 0; i < C.rules.lives; i++) h += '<span class="' + (i < G.lives ? '' : 'lost') + '">' + esc(lifeIcon(i)) + '</span>';
     lv.innerHTML = h;
   } else lv.innerHTML = '';
 }
-function hintsLeft() { return G.hints + (S.gift || 0); }
+function hintsLeft() { return G.preview ? G.look : S.pile; }
 function updateHintBadge() {
   var b = $('#hintBadge'), n = hintsLeft();
   if (b) { b.textContent = n; b.style.display = n > 0 ? '' : 'none'; }
@@ -1280,8 +1295,7 @@ function useHint() {
   for (var g = 0; g < n; g++) if (!has[g] && G.puz.sizes[g] < bs) { bs = G.puz.sizes[g]; best = g; }
   if (best < 0) return;
   for (var r = 0; r < n; r++) if (G.puz.reg[r][G.puz.sol[r]] === best) { i = r * n + G.puz.sol[r]; break; }
-  if (G.hints <= 0) { if (!previewing) { S.gift--; persist(); } }   /* a present, once the round's own hints are gone */
-  else { if (G.hints > baseHints()) { S.bank = Math.max(0, (S.bank || 0) - 1); persist(); } G.hints--; }
+  if (G.preview) G.look--; else { S.pile--; persist(); }
   G.hintsUsed++; updateHintBadge(); sfx.hint();
   say('hint');
   tryCat(i, true);
@@ -1300,7 +1314,8 @@ function win() {
   streakWon = 0; rescueWon = paradeWon = chaseWon = false;
   if (G.preview) { isLast = !!finaleDef(G.id + 1); nextLabel = isLast ? C.finale.buttonLabel : 'OK'; }
   else {
-  S.bank = Math.min(capHints() - baseHints(), S.bank + (st === 3 ? 1 : 0)); persist();   /* spent hints already came out of the bank */
+  if (st === 3) S.pile++;
+  persist();
   var cat = C.cats[(G.kind === 'level' ? G.id : dayNumber(G.id)) % C.cats.length];
   if (G.kind === 'level') {
     var lv = levelCfg(G.id); msg = lv.message; img = lv.image;
@@ -1368,7 +1383,7 @@ function bindWin(isLast) {
 }
 function lose() {
   pauseTimer(); G.over = true; if (!previewing) S.hot = 0; setSlot(G.kind, null); persist(); sfx.lose();
-  $('#loseSheet').innerHTML = '<h2>' + esc(C.text.loseTitle) + '</h2>' + (hostOn ? (function () { var sl = rareSpeaker('lose') || eggRoll() || speak('lose'); loseWho = sl && (sl.voice || sl.name); return sl ? '<div class="catpic wobble" style="width:120px;height:120px">' + sl.face() + '</div><div style="margin:2px 0 8px">' + nameTag(sl) + '</div><div class="bubble up">' + swrap(sl.t) + '</div>' : ''; })() : '') + (C.text.loseText ? '<p>' + esc(C.text.loseText) + '</p>' : '') +
+  $('#loseSheet').innerHTML = '<h2>' + esc(loseTitle()) + '</h2>' + (hostOn ? (function () { var sl = rareSpeaker('lose') || eggRoll() || speak('lose'); loseWho = sl && (sl.voice || sl.name); return sl ? '<div class="catpic wobble" style="width:120px;height:120px">' + sl.face() + '</div><div style="margin:2px 0 8px">' + nameTag(sl) + '</div><div class="bubble up">' + swrap(sl.t) + '</div>' : ''; })() : '') + (C.text.loseText ? '<p>' + esc(C.text.loseText) + '</p>' : '') +
     '<div class="loserow"><button class="btn" id="loseRetry">' + esc(C.text.retry) + '</button>' + (S.rescues > 0 && C.rescue.every > 0 ? '<button class="btn sky" id="loseRescue">' + esc(C.rescue.icon + ' ' + C.rescue.label) + '<span class="badge">' + S.rescues + '</span></button>' : '') + '</div><button class="btn alt" id="loseBack">' + esc(C.text.backToLevels) + '</button>';
   var game = G;
   setTimeout(function () {
@@ -1408,7 +1423,7 @@ function confetti(inFinale, count, pieces) {
 /* ================= special events: notes, streaks, the parade, the takeover ================= */
 var noteOpen = null, streakWon = 0, rescueWon = false, paradeWon = false, chaseWon = false;
 function streakGift(n) { var g = C.streak.gifts || []; return g.length ? g[(n / C.streak.every - 1) % g.length] : null; }
-function giveGift(g) { if (!g) return; S.gift = (S.gift || 0) + (g.hints || 0); S.rescues = (S.rescues || 0) + (g.rescues || 0); }
+function giveGift(g) { if (!g) return; S.pile += g.hints || 0; S.rescues = (S.rescues || 0) + (g.rescues || 0); }
 function giftHtml(g) {
   if (!g) return '';
   var a = []; if (g.hints) a.push('+' + g.hints + ' hint' + (g.hints > 1 ? 's' : '') + ' ' + C.icons.hint); if (g.rescues) a.push('+' + g.rescues + ' rescue' + (g.rescues > 1 ? 's' : '') + ' ' + C.rescue.icon);
@@ -1831,7 +1846,7 @@ function renderSettings() {
   };
   $('#tgReset').onclick = function () {
     if (!resetArmed) { resetArmed = true; renderSettings(); return; }
-    S.done = {}; S.daily = {}; S.cur = S.curDay = null; S.bank = 0; S.hot = S.gift = S.rescues = 0; delete S.said; delete S.seen; delete S.met; delete S.opened; G = null; persist(); backup();
+    S.done = {}; S.daily = {}; S.cur = S.curDay = null; S.hot = S.pile = S.rescues = 0; delete S.said; delete S.seen; delete S.met; delete S.opened; G = null; persist(); backup();
     closeOv('ovSettings'); show('home');
   };
   $('#setOk').onclick = function () { closeOv('ovSettings'); };

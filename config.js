@@ -168,7 +168,7 @@ window.CONFIG = {
 
   rules: {
     allowDiagonalTouch: false,
-    lives: 3, hints: 1, hintCap: 3,   // hints: free hints per level (0 for none). hintCap: the most that can be saved up
+    lives: 3, hints: 1,   // hints: what a round started with no hints gets (0 for none). Unused ones are kept, and a 3 star win adds one
     autoMarks: false,      // the starting choice for Auto mark. The player's own choice in Settings wins from then on
     unlockAll: false,      // true opens every level, handy while testing
     doubleTapMs: 450       // how fast (in ms) the second tap must come to place a critter. Raise it if double taps are missed

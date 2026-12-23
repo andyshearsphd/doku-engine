@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.27.0 (2026-12-23)
+
+- Hints are one pile with no limit, in every game. A round started with none gets one, a win with three stars adds one, presents go on the pile, and unused hints are kept. `rules.hintCap` is gone. Saved as `S.pile`; what an older save had (its bank, its gifts and the round's free hint) goes on the pile.
+- `icons.lives`: the icon for the lives follows who has the most critters on the board (`kind` on a critter, `party` for a party level). `icons.livesWeight` lets a kind that is rare in the cast count for more. A tie mixes them. `text.loseTitles` can say what ran out.
+- One new check in `tests/run.js` and the hint check rewritten (63 in all).
+
 ## 1.26.0 (2026-12-23)
 
 - `then` on a note: another note follows it, such as a letter with a photo.

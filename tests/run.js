@@ -17,7 +17,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 function ok(cond, msg) { if (!cond) throw new Error(msg); }
 function eq(a, b, msg) { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(msg + ': expected ' + JSON.stringify(b) + ', got ' + JSON.stringify(a)); }
 const rounds = (n) => { const d = {}; for (let i = 0; i < n; i++) d[i] = { t: 60, stars: 3 }; return d; };
-const saveOf = (o) => JSON.stringify(Object.assign({ done: {}, daily: {}, bank: 0, sound: true, auto: false, patterns: false, cur: null }, o));
+const saveOf = (o) => JSON.stringify(Object.assign({ done: {}, daily: {}, pile: 0, sound: true, auto: false, patterns: false, cur: null }, o));
 
 let br, base;
 // open a game. The game's own notes, takeover and chase are off unless o.events is true. o: save (text put in storage before the first load), extra (code added after config.js), after (code added after critters.js), reduce (Reduce Motion)
@@ -171,12 +171,19 @@ check('save: a daily and a level can both be in progress', async () => {
   await press('#gameBack'); await wait(60); await press('#btnPlay'); await wait(60); await g.level(6); await spots(1); await press('#gameBack'); await press('#levelsBack'); await wait(60); await press('#btnDaily'); await wait(500); await press('#btnRestart'); await press('#btnRestart'); await wait(500);
   s = await g.save(); eq([await marks(), !!s.cur, s.cur && s.cur.idx], [0, true, 6], 'after restarting the daily'); eq(g.errs, [], 'script errors');
 });
-check('hints: saved up hints cannot be spent in two rounds', async () => {
-  const cap = (CFG.rules && CFG.rules.hintCap) || 3, base = CFG.rules && CFG.rules.hints != null ? CFG.rules.hints : 1, bank = cap - base; if (bank < 1) return 'no hints to save up in this game';
-  const g = await open({ save: saveOf({ done: rounds(8), bank }) }), press = (sel) => g.page.evaluate((s) => document.querySelector(s).click(), sel), left = () => g.text('#hintBadge');
-  await press('#btnPlay'); await wait(60); await g.level(6); eq(await left(), String(cap), 'hints on the level'); await press('#gameBack'); await press('#levelsBack'); await wait(60);
-  await press('#btnDaily'); await wait(500); for (let k = 0; k < bank; k++) { await press('#btnHint'); await wait(60); } eq([await left(), (await g.save()).bank], [String(base), 0], 'hints on the daily after spending the bank'); await press('#gameBack'); await wait(60);
-  await press('#btnContinue'); await wait(500); eq(await left(), String(base), 'hints on the level afterwards'); await g.place(); await wait(100); eq((await g.save()).bank, 1, 'bank after a 3 star win');
+check('hints: one pile for every round, one more when it is empty or after three stars, no limit', async () => {
+  const base = CFG.rules && CFG.rules.hints != null ? CFG.rules.hints : 1; if (!base) return 'no free hints in this game';
+  const extra = ';CONFIG.streak={every:0};CONFIG.parade={every:0};CONFIG.rescue={every:0};CONFIG.chase={enabled:false};CONFIG.milestones=[];CONFIG.finale={every:0};', left = (g) => g.text('#hintBadge');
+  const g = await open({ extra, save: saveOf({ done: rounds(8), pile: 7 }) });
+  await press(g, '#btnPlay'); await g.level(6); eq(await left(g), '7', 'nothing added to a pile that is not empty'); await press(g, '#gameBack'); await press(g, '#levelsBack');
+  await press(g, '#btnDaily'); await wait(500); for (let k = 0; k < 7; k++) { await press(g, '#btnHint'); } eq((await g.save()).pile, 0, 'all spent on the daily'); await press(g, '#gameBack');
+  await press(g, '#btnContinue'); await wait(500); eq((await g.save()).pile, 0, 'going back to a round adds nothing'); await press(g, '#btnRestart'); await press(g, '#btnRestart'); await wait(600); eq((await g.save()).pile, base, 'a round started with none'); await g.ctx.close();
+  const h = await open({ extra: extra + 'CONFIG.levels=[{size:4,maxTier:2},{size:4,maxTier:2}];', save: saveOf({ pile: 12 }) }); await h.openLevels(); await h.level(0); await winNow(h); eq((await h.save()).pile, 13, 'after three stars'); await h.ctx.close();
+  const o = await open({ extra, save: JSON.stringify({ done: rounds(8), daily: {}, bank: 2, gift: 3, sound: true }) }); await press(o, '#btnPlay'); await o.level(6); eq(await left(o), String(5 + base), 'what an older save had'); eq([(await o.save()).bank, (await o.save())['gift']], [undefined, undefined], 'the old counts are gone'); eq(o.errs, [], 'script errors');
+});
+check('lives: the icon follows who has the most on the board, and a tie mixes', async () => {
+  const run = async (kinds, tier, more) => { const g = await open({ extra: ';CONFIG.rules=Object.assign({},CONFIG.rules,{lives:3});CONFIG.icons=Object.assign({},CONFIG.icons,{life:"L",lives:{cat:"C",dog:"D",party:"P"},livesWeight:' + JSON.stringify(more || {}) + '});CONFIG.casting={enabled:false};CONFIG.critterOrder="fixed";CONFIG.places=[];CONFIG.levels=[{size:4,maxTier:2}];CONFIG.cats=' + JSON.stringify(kinds.map((k, i) => ({ name: 'N' + i, art: 'n' + i, color: '#fff', kind: k, tier: tier || (k === 'boss' ? 'always' : 'good') }))) + ';' }); await g.openLevels(); await g.level(0); const t = await g.text('#lives'); eq(g.errs, [], 'script errors'); await g.ctx.close(); return t; };
+  eq([await run(['cat', 'cat', 'dog', 'boss']), await run(['dog', 'dog', 'dog', 'cat']), await run(['cat', 'cat', 'dog', 'dog']), await run(['rat', 'rat', 'boss', 'boss']), await run(['cat', 'dog', 'dog', 'rat'], '', { cat: 3 })], ['CCC', 'DDD', 'CDC', 'LLL', 'CCC'], 'the icons');
 });
 check('save: a daily saved by an older version still opens, but not on another day', async () => {
   const g = await open(); await g.page.evaluate(() => document.querySelector('#btnDaily').click()); await wait(500); await g.clicks([0, 8, 16]); await wait(40); const b = await g.board(), cur = (await g.save()).curDay; ok(cur, 'the daily was not saved'); await g.ctx.close();
@@ -215,19 +222,19 @@ check('save: puzzles stored by older versions are cleared out', async () => {
   await g.openLevels(); await g.level(0); eq(await g.page.evaluate(() => Object.keys(localStorage).filter((k) => k.indexOf('-p-') > 0).length), 0, 'stored puzzles');
 });
 check('save: Reset progress clears levels, dailies, banked hints and the backup', async () => {
-  const g = await open({ save: saveOf({ done: rounds(8), daily: { '2026-12-21': { t: 5, stars: 3 } }, bank: 2, said: { a: 4 }, sound: false }) });
+  const g = await open({ save: saveOf({ done: rounds(8), daily: { '2026-12-21': { t: 5, stars: 3 } }, pile: 2, said: { a: 4 }, sound: false }) });
   await g.tap('#btnSettingsHome'); await g.tap('#tgReset'); await g.tap('#tgReset'); await wait(80); const s = await g.save();
-  eq([s.done, s.daily, s.bank, s.said, s.cur, s.curDay, s.sound], [{}, {}, 0, undefined, null, null, false], 'the save');
+  eq([s.done, s.daily, s.pile, s.said, s.cur, s.curDay, s.sound], [{}, {}, 0, undefined, null, null, false], 'the save');
   await g.page.evaluate((k) => localStorage.removeItem(k), SKEY); await g.page.reload(); await wait(200); await g.openLevels();
   eq(await g.page.evaluate(() => document.querySelectorAll('.lv:not(.locked)').length), 1, 'open levels when only the backup is left');
 });
 
 check('save: a save code brings progress to an empty copy', async () => {
-  const g = await open({ save: saveOf({ done: rounds(12), bank: 1 }) }); await g.tap('#btnSettingsHome'); await g.tap('#tgCode'); const code = await g.page.evaluate(() => document.querySelector('#codeOut').value); await g.ctx.close();
+  const g = await open({ save: saveOf({ done: rounds(12), pile: 1 }) }); await g.tap('#btnSettingsHome'); await g.tap('#tgCode'); const code = await g.page.evaluate(() => document.querySelector('#codeOut').value); await g.ctx.close();
   const h = await open(); await h.tap('#btnSettingsHome'); await h.tap('#tgCode');
   const load = async (t) => { await h.page.evaluate((t) => { document.querySelector('#codeIn').value = t; document.querySelector('#codeLoad').click(); }, t); await wait(60); };
   await load(code.slice(0, -9)); ok(/not from this game|missing/.test(await h.text('#codeMsg')), 'a cut off code was taken');
-  await load(code); await h.page.evaluate(() => document.querySelector('#codeLoad').click()); await wait(700); const s = await h.save(); eq([Object.keys(s.done).length, s.bank], [12, 1], 'progress after loading');
+  await load(code); await h.page.evaluate(() => document.querySelector('#codeLoad').click()); await wait(700); const s = await h.save(); eq([Object.keys(s.done).length, s.pile], [12, 1], 'progress after loading');
 });
 check('update: an installed copy reloads itself for a newer build, once, and keeps its save', async () => {
   const g = await open({ save: saveOf({ done: rounds(5) }) }); let loads = 0; g.page.on('load', () => loads++);
@@ -349,7 +356,7 @@ check('notes: shown until the button is tapped, then never again', async () => {
   await g.tap('#noteOk'); await wait(100); eq(await popup(g), '', 'after the button'); await g.page.reload(); await wait(250); eq(await popup(g), '', 'on the next visit'); eq(g.errs, [], 'script errors');
 });
 check('notes: one can bring a letter with it, and the streak takes turns with who speaks', async () => {
-  const g = await open({ extra: ';CONFIG.notes=[{id:"a",title:"First",text:"x",gift:{hints:2},then:{title:"Letter",photo:"x.webp",text:"Dear\\nYou"}}];' }); await press(g, '#noteOk'); eq([await popup(g), await g.text('#noteSheet h2'), await g.page.evaluate(() => document.querySelectorAll('.letter p').length), (await g.save()).gift], ['ovNote', 'Letter', 2, 2], 'the letter'); await press(g, '#noteOk'); eq([await popup(g), (await g.save()).gift], ['', 2], 'after it'); await g.page.reload(); await wait(300); eq(await popup(g), '', 'on the next visit'); await g.ctx.close();
+  const g = await open({ extra: ';CONFIG.notes=[{id:"a",title:"First",text:"x",gift:{hints:2},then:{title:"Letter",photo:"x.webp",text:"Dear\\nYou"}}];' }); await press(g, '#noteOk'); eq([await popup(g), await g.text('#noteSheet h2'), await g.page.evaluate(() => document.querySelectorAll('.letter p').length), (await g.save()).pile], ['ovNote', 'Letter', 2, 2], 'the letter'); await press(g, '#noteOk'); eq([await popup(g), (await g.save()).pile], ['', 2], 'after it'); await g.page.reload(); await wait(300); eq(await popup(g), '', 'on the next visit'); await g.ctx.close();
   const h = await open({ hash: '#streak', extra: ';CONFIG.notes=[];CONFIG.streak={every:7,hash:"streak",name:["A","B"],text:["one","two"],title:"{n}"};' }); eq([await h.text('#noteSheet .nm'), await h.text('#noteSheet .bubble')], ['A', 'one'], 'the first to speak'); eq(h.errs, [], 'script errors');
 });
 check('parade: a small crowd walks in one row, the leader first and the last one last', async () => {
@@ -393,28 +400,28 @@ check('rescue: earned once per level count, comes after the milestone, and gives
 check('rescue: a look with the test hash gives nothing', async () => {
   const g = await open({ hash: '#rescue', extra: ';CONFIG.rescue={every:50,hash:"rescue",from:[{name:"A",line:"take it"}],used:[]};' }); eq(await popup(g), 'ovNote', 'the popup'); await press(g, '#noteOk'); eq((await g.save() || {}).rescues || 0, 0, 'after the tap'); eq(g.errs, [], 'script errors');
 });
-check('gifts: hints from the streak and from notes are kept, and are used last', async () => {
-  const g = await open({ events: true, extra: ';CONFIG.takeover={enabled:false};CONFIG.rescue={every:50};CONFIG.notes=[{id:"b",title:"Hi",text:"x",gift:{hints:3,rescues:1}}];CONFIG.rules=Object.assign({},CONFIG.rules,{hints:1,hintCap:3});CONFIG.levels=[{size:8,maxTier:2}];' });
-  await press(g, '#noteOk'); let s = await g.save(); eq([s.gift, s.rescues], [3, 1], 'hints and rescues from the note'); await g.openLevels(); await g.level(0); eq(await g.text('#hintBadge'), '4', 'the badge');
-  await press(g, '#btnHint'); eq((await g.save()).gift, 3, 'gifts after the free hint'); await press(g, '#btnHint'); eq((await g.save()).gift, 2, 'gifts after one more'); await press(g, '#btnRestart'); await press(g, '#btnRestart'); await wait(600); eq(await g.text('#hintBadge'), '3', 'the badge in the next round'); eq(g.errs, [], 'script errors'); await g.ctx.close();
+check('gifts: hints from the streak and from notes go on the pile and are kept', async () => {
+  const g = await open({ events: true, extra: ';CONFIG.takeover={enabled:false};CONFIG.rescue={every:50};CONFIG.notes=[{id:"b",title:"Hi",text:"x",gift:{hints:3,rescues:1}}];CONFIG.rules=Object.assign({},CONFIG.rules,{hints:1});CONFIG.levels=[{size:8,maxTier:2}];' });
+  await press(g, '#noteOk'); let s = await g.save(); eq([s.pile, s.rescues], [3, 1], 'hints and rescues from the note'); await g.openLevels(); await g.level(0); eq(await g.text('#hintBadge'), '3', 'the badge');
+  await press(g, '#btnHint'); eq((await g.save()).pile, 2, 'after one hint'); await press(g, '#btnHint'); eq((await g.save()).pile, 1, 'after one more'); await press(g, '#btnRestart'); await press(g, '#btnRestart'); await wait(600); eq(await g.text('#hintBadge'), '1', 'the badge in the next round'); eq(g.errs, [], 'script errors'); await g.ctx.close();
   for (const [before, want] of [[6, 3], [13, 6], [20, 10], [27, 3], [7, 0]]) {
     const daily = {}, d = new Date(); for (let k = 0; k < before; k++) { d.setDate(d.getDate() - 1); daily[d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0')] = { t: 60, stars: 3 }; }
     const h = await open({ extra: ';CONFIG.parade={every:0};CONFIG.streak={every:7,gifts:[{hints:3},{hints:6},{hints:10}],title:"{n}",text:"x"};', save: saveOf({ daily }) }); await h.tap('#btnDaily'); await h.page.waitForFunction(() => document.querySelector('#game').classList.contains('active')); await wait(200);
-    h.right = await h.page.evaluate(() => { const p = window.__puz[window.__puz.length - 1]; return p.sol.map((c, r) => r * p.n + c); }); await winNow(h); eq((await h.save()).gift, want, 'hints on day ' + (before + 1)); await h.ctx.close();
+    h.right = await h.page.evaluate(() => { const p = window.__puz[window.__puz.length - 1]; return p.sol.map((c, r) => r * p.n + c); }); await winNow(h); eq((await h.save()).pile, want + 2, 'hints on day ' + (before + 1)); await h.ctx.close();
   }
 });
 check('party: a level with its own cast and nobody else, and a look at it saves nothing', async () => {
   const extra = ';CONFIG.host=Object.assign({},CONFIG.host,{enabled:true});CONFIG.cats=CONFIG.cats.filter(function(c){return c.tier!=="party"}).concat([1,2,3,4,5].map(function(i){return{name:"P"+i,art:"p"+i,color:"#fff",tier:"party",party:"p",linesKey:"p",lines:["yip"]}}));CONFIG.casting=Object.assign({},CONFIG.casting,{enabled:true,everyoneSpeaks:true,placeChance:0});CONFIG.parties=[{id:"p",every:3,size:5,title:"Party",hash:"party"}];CONFIG.levels=[];';
-  const g = await open({ extra, hash: '#party', save: saveOf({ done: rounds(1), gift: 2 }) }); await wait(700); eq((await g.view()).title, 'Party', 'the title');
+  const g = await open({ extra, hash: '#party', save: saveOf({ done: rounds(1), pile: 2 }) }); await wait(700); eq((await g.view()).title, 'Party', 'the title');
   g.right = await g.page.evaluate(() => { const p = window.__puz[window.__puz.length - 1]; return p.sol.map((c, r) => r * p.n + c); }); eq(g.right.length, 5, 'the size');
   for (const i of g.right.slice(0, 4)) { await g.clicks([i, i]); await wait(40); eq((await g.text('#hostSay')).trim(), 'yip', 'what they say'); ok(/^P\d$/.test(await g.text('#hostAv .nm')), 'who is there: ' + await g.text('#hostAv .nm')); }
-  await winNow(g); const s = await g.save(); eq([Object.keys(s.done).length, s.gift, s.cur], [1, 2, null], 'levels done, gifts and level in progress after a look'); eq(g.errs, [], 'script errors'); await g.ctx.close();
+  await winNow(g); const s = await g.save(); eq([Object.keys(s.done).length, s.pile, s.cur], [1, 2, null], 'levels done, gifts and level in progress after a look'); eq(g.errs, [], 'script errors'); await g.ctx.close();
   const h = await open({ extra, save: saveOf({ done: rounds(1) }) }); await h.openLevels(); await h.level(1); await h.place(2); const names = await h.page.evaluate(() => document.querySelector('#hostAv .nm').textContent); ok(!/^P\d$/.test(names), 'a party guest on an ordinary level'); eq(h.errs, [], 'script errors');
 });
 check('album: fills in as critters are found, and says so when everyone has been', async () => {
   const extra = ';CONFIG.album={enabled:true,done:{title:"All",text:"x",gift:{hints:2}}};CONFIG.casting={enabled:false};CONFIG.critterOrder="fixed";CONFIG.cats=[1,2,3,4].map(function(i){return{name:"C"+i,art:"c"+i,color:"#fff",tier:"good",lines:["hi "+i]}});CONFIG.levels=[{size:4,maxTier:2}];';
   const g = await open({ extra }); await press(g, '#btnAlbumHome'); eq([await g.page.evaluate(() => document.querySelectorAll('.snap.unmet').length), (await g.view()).screen], [4, 'album'], 'nobody found yet'); await press(g, '.snap'); eq(await popup(g), '', 'a stranger opens nothing');
-  await press(g, '#albumBack'); await g.openLevels(); await g.level(0); await g.place(1); eq(Object.keys((await g.save()).met).length, 3, 'found so far'); await g.place(0); await g.page.waitForSelector('#ovWin.active', { timeout: 6000 }); await press(g, '#winLevels'); eq(await popup(g), 'ovNote', 'the note for finding everyone'); await press(g, '#noteOk'); eq((await g.save()).gift, 2, 'its gift'); await press(g, '#levelsBack');
+  await press(g, '#albumBack'); await g.openLevels(); await g.level(0); await g.place(1); eq(Object.keys((await g.save()).met).length, 3, 'found so far'); await g.place(0); await g.page.waitForSelector('#ovWin.active', { timeout: 6000 }); await press(g, '#winLevels'); eq(await popup(g), 'ovNote', 'the note for finding everyone'); await press(g, '#noteOk'); eq((await g.save()).pile, 4, 'its gift, the starting one and three stars'); await press(g, '#levelsBack');
   await press(g, '#btnAlbumHome'); eq(await g.page.evaluate(() => document.querySelectorAll('.snap.unmet').length), 0, 'strangers left'); await press(g, '.snap'); ok(/Found 1 time/.test(await g.text('#noteSheet')) && /hi 1/.test((await g.text('#noteSheet')).replace(/\u00a0/g, ' ')), 'the picture: ' + await g.text('#noteSheet')); await press(g, '#noteOk'); await press(g, '#albumBack'); eq(await popup(g), '', 'the note comes only once'); eq(g.errs, [], 'script errors');
 });
 check('album sections: the right ones under each heading, alphabetical, nobody left out', async () => {
@@ -430,7 +437,7 @@ check('parade of everyone: all but the hosts march once, cued ones pass on their
   const g = await open({ extra, save: saveOf({ met, albumDue: 1 }) }); eq(await popup(g), 'ovParade', 'on the front screen');
   const names = await g.page.evaluate(() => [...document.querySelectorAll('.slot b')].map((b) => b.textContent)); eq([names.length, names[0], names[names.length - 1]], [12 - 2 + 2, 'C3', 'C9'], 'how many places, first and last'); eq([...new Set(names)].length, names.length, 'nobody twice'); eq(names.filter((n) => /K\d & K\d/.test(n)).length, 2, 'the group walks in pairs');
   for (const [say, who] of [['First', 'C3'], ['Middle', 'C7']]) { await g.page.waitForFunction((t) => (document.querySelector('#ovParade .bubble') || {}).textContent === t, say, { timeout: 9000 }); await wait(700); const off = await g.page.evaluate((w) => { const s = [...document.querySelectorAll('.slot')].find((x) => x.querySelector('b').textContent === w), r = s.getBoundingClientRect(); return Math.abs(r.left + r.width / 2 - innerWidth / 2); }, who); ok(off < 130, who + ' is ' + Math.round(off) + ' px from the middle on its line'); }
-  await press(g, '#grandSkip'); eq([await popup(g), (await g.save()).gift || 0], ['ovNote', 0], 'the note after it'); await press(g, '#noteOk'); eq([(await g.save()).gift, (await g.save()).albumDue || 0], [2, 0], 'the gift, once'); await press(g, '#btnAlbumHome'); await press(g, '#btnGrand'); eq(await popup(g), 'ovParade', 'the replay'); await press(g, '#grandSkip'); eq([await popup(g), (await g.save()).gift], ['', 2], 'after the replay'); eq(g.errs, [], 'script errors');
+  await press(g, '#grandSkip'); eq([await popup(g), (await g.save()).pile || 0], ['ovNote', 0], 'the note after it'); await press(g, '#noteOk'); eq([(await g.save()).pile, (await g.save()).albumDue || 0], [2, 0], 'the gift, once'); await press(g, '#btnAlbumHome'); await press(g, '#btnGrand'); eq(await popup(g), 'ovParade', 'the replay'); await press(g, '#grandSkip'); eq([await popup(g), (await g.save()).pile], ['', 2], 'after the replay'); eq(g.errs, [], 'script errors');
 });
 check('show: the roast, the letter and the credits come before the milestone screen, once, and the album replays them', async () => {
   const extra = ';CONFIG.album={enabled:true};CONFIG.cats=[1,2,3,4,5].map(function(i){return{name:"C"+i,art:"c"+i,color:"#fff",lines:["hi"]}});CONFIG.levels=[{size:4,maxTier:2},{size:4,maxTier:2}];CONFIG.finale={every:0};CONFIG.rescue={every:0};CONFIG.milestones=[{every:1,name:"M",art:"c1",quote:"q",hash:"big",show:{replay:"Again",roast:{title:"R",end:"On",desk:[{name:"A",art:"c1"},{name:"B",art:"c2"}],script:[{name:"A",line:"One"},{name:"G",art:"c3",line:"Two"},{name:"B",line:"Three",soft:true}]},note:{title:"N",photo:"x.webp",text:"Dear\\nYou"},credits:{title:"K",roll:[{role:"r1",who:"c1"},{role:"r2",who:"c2",name:"Two!"}],last:{role:"And",name:"Z"}}}}];';
@@ -447,7 +454,7 @@ check('chase: enough taps is a catch and a gift, too few is not, and then the ne
     const g = await open({ extra }); await g.openLevels(); await g.level(0); await winNow(g); await press(g, '#winNext'); eq(await popup(g), 'ovChase', 'after the win'); await press(g, '#chaseGo');
     const seen = await g.page.evaluate(async (good) => { let hits = 0, out = 0, was = false; const t = Date.now(); while (Date.now() - t < 8000 && !document.querySelector('#chaseOk')) { await new Promise(requestAnimationFrame); const r = document.querySelector('#runner.up'); if (r) { const b = r.getBoundingClientRect(), x = b.left + b.width / 2, y = b.top + b.height / 2; if (b.left < -2 || b.right > innerWidth + 2 || b.top < 0 || b.bottom > innerHeight) out++; const e = document.elementFromPoint(x, y); if (good && !was && e && e.closest('#runner')) { e.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true })); hits++; } } was = !!r && good; if (good && hits >= 2) break; } return { hits, out }; }, good);
     eq(seen.out, 0, 'frames with the runner off the screen'); if (good) eq(seen.hits, 2, 'taps that landed');
-    await g.page.waitForSelector('#chaseOk', { timeout: 9000 }); eq((await g.save()).gift || 0, good ? 1 : 0, good ? 'hints for a catch' : 'hints for a miss'); await press(g, '#chaseOk'); await wait(700); eq([(await g.view()).title, await popup(g)], ['Level 2', ''], 'what comes next'); eq(g.errs, [], 'script errors'); await g.ctx.close();
+    await g.page.waitForSelector('#chaseOk', { timeout: 9000 }); eq((await g.save()).pile, good ? 3 : 2, good ? 'hints for a catch' : 'hints for a miss'); await press(g, '#chaseOk'); await wait(700); eq([(await g.view()).title, await popup(g)], ['Level 2', ''], 'what comes next'); eq(g.errs, [], 'script errors'); await g.ctx.close();
   }
 });
 check('scenes: day in light mode, night in dark mode, and the switch repaints', async () => {
