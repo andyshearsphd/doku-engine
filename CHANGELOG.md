@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.22.0 (2026-12-23)
+
+- `album.groups` (off unless a game sets it): the album page in titled sections, alphabetical inside each one. A critter joins a section with `group`.
+- The speaker's name tag during a puzzle is a little smaller.
+- `tools/check-game.js` knows about sections. One new check in `tests/run.js` (58 in all).
+
 ## 1.21.2 (2026-12-22)
 
 - The milestone button on the Levels screen shows only while there is a celebration that has not been opened, and beating that level again offers the next level instead. Saved as `S.opened`. One new check (57 in all).

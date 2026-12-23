@@ -13,7 +13,7 @@ function engineDefaults() {
 // settings that are real but have no default. A key ending in * means "anything goes below here".
 const EXTRA = { theme: ['dark', 'mode', 'floaters', 'bubbleOpacity'], host: ['rueChance', 'poke'], rare: ['winLines', 'loseLines'], casting: ['everyoneSpeaks'], '': ['milestones', 'levels'] };
 const OPEN = ['sceneLabels', 'host.poke', 'album.done', 'album.parade', 'chase.gift', 'host.lines', 'casting.mix', 'audio.voices', 'theme.dark'];
-const CAT = ['name', 'art', 'color', 'image', 'sound', 'line', 'tier', 'places', 'lines', 'winLines', 'talkArt', 'party', 'linesKey'];
+const CAT = ['name', 'art', 'color', 'image', 'sound', 'line', 'tier', 'places', 'lines', 'winLines', 'talkArt', 'party', 'linesKey', 'group'];
 const CAMEO = ['name', 'art', 'image', 'chance', 'hash', 'line', 'places'];
 const GUEST = ['name', 'art', 'images', 'lines', 'weight'];
 const MILE = ['every', 'offset', 'hash', 'art', 'name', 'buttonLabel', 'title', 'sub', 'quote', 'more', 'playOn', 'wide'];
@@ -86,6 +86,7 @@ exports.checkGame = function (dir, tweak) {
   if (C.rescue) list(C.rescue.from).concat(list(C.rescue.used)).forEach((p) => { art(p.art, 'rescue'); if (!p.line) bad('rescue: ' + p.name + ' has no line'); });
   if (C.parade) art(C.parade.lead, 'parade');
   if (C.chase && C.chase.enabled) { art(C.chase.art, 'chase'); at(C.chase, 'chase'); ['title', 'text', 'caught', 'escaped'].forEach((k) => { if (!C.chase[k]) bad('chase has no ' + k); }); }
+  if (C.album && list(C.album.groups).length) { const gs = list(C.album.groups), gi = gs.map((g) => g.id).filter(Boolean); gs.forEach((g) => { if (!g.title) bad('album.groups: a section without a title'); }); if (gs.filter((g) => !g.id).length !== 1) bad('album.groups: exactly one section must have no id, for everyone else'); cats.forEach((c) => { if (c.group && gi.indexOf(c.group) < 0) bad(c.name + ': no album section called "' + c.group + '"' + near(c.group, gi)); }); }
   if (C.album && C.album.done) art(C.album.done.art, 'album.done');
   const GP = C.album && C.album.parade; if (GP) { const cued = list(GP.script).filter((l) => l.at), known = cats.map((c) => c.art).concat(list(C.parties).map((p) => p.id)); if (list(GP.desk).length !== 2) bad('album.parade: the desk needs two hosts'); list(GP.desk).forEach((d) => art(d.art, 'album.parade')); if (cued.length < 2) bad('album.parade: at least two lines need an at'); cued.forEach((l) => { if (known.indexOf(l.at) < 0) bad('album.parade: nobody to match at "' + l.at + '"' + near(l.at, known)); }); list(GP.script).forEach((l) => { if (!l.name || !l.line) bad('album.parade: a line without a name or words'); }); }
   if (C.streak) art(C.streak.art, 'streak'); if (C.turn) art(C.turn.art, 'turn');

@@ -78,7 +78,9 @@ var DEFAULTS = {
      { id, every, size, place, title, hash, say: {name, art, line} } */
   parties: [],
   /* album: a page of everyone, filled in as the player finds them. first and last: note popups (see notes) for the last one found */
-  album: { enabled: false, button: 'Album', title: 'Family album', text: '{n} of {all} found', unknown: '???', done: null,
+  /* groups (optional): sections of the page, in order, [{ id, title }]. A critter with group: 'x' goes under id 'x', the rest under the
+     section without an id. Everyone is in alphabetical order inside a section. */
+  album: { enabled: false, button: 'Album', title: 'Family album', text: '{n} of {all} found', unknown: '???', groups: [], done: null,
     /* parade (optional): everyone in the game marches past while two hosts call it from a desk. { title, hash, replay, skip, end,
        desk: [{name, art}, {name, art}], script: [{name, line, at}] }. at is the drawing id of a critter, or a party's id: that line
        is said as they go by. The first at leads the march and the last one closes it, stopping in the middle. */
@@ -1466,14 +1468,18 @@ function albumEnd(after) {
 }
 function albumCount() { var m = S.met || {}; return C.cats.filter(function (c) { return m[catKey(c)]; }).length; }
 function renderAlbum() {
-  var m = S.met || {}, order = C.cats.map(function (c, k) { return k; }).sort(function (a, b) { return (C.cats[a].tier === 'party') - (C.cats[b].tier === 'party') || C.cats[a].name.localeCompare(C.cats[b].name); });
+  var m = S.met || {}, groups = C.album.groups || [], n = 0, order = C.cats.map(function (c, k) { return k; }).sort(function (a, b) { return (groups.length ? 0 : (C.cats[a].tier === 'party') - (C.cats[b].tier === 'party')) || C.cats[a].name.localeCompare(C.cats[b].name); });
   $('#albumTitle').textContent = C.album.title;
   $('#albumSub').textContent = C.album.text.replace('{n}', albumCount()).replace('{all}', C.cats.length);
   $('#btnGrand').textContent = (C.album.parade || {}).replay || ''; $('#btnGrand').classList.toggle('hidden', !C.album.parade || albumCount() < C.cats.length);
-  $('#albumGrid').innerHTML = order.map(function (k, i) {
+  function snap(k) {
     var c = C.cats[k], on = m[catKey(c)];
-    return '<button class="snap' + (on ? '' : ' unmet') + '" data-k="' + k + '" style="--r:' + [-2.5, 1.5, -1, 2.5][i % 4] + 'deg"><span class="ph">' + catHtml(c) + '</span><span class="cp">' + esc(on ? c.name : C.album.unknown) + '</span></button>';
-  }).join('');
+    return '<button class="snap' + (on ? '' : ' unmet') + '" data-k="' + k + '" style="--r:' + [-2.5, 1.5, -1, 2.5][n++ % 4] + 'deg"><span class="ph">' + catHtml(c) + '</span><span class="cp">' + esc(on ? c.name : C.album.unknown) + '</span></button>';
+  }
+  function known(id) { return groups.some(function (g) { return g.id === id; }); }
+  $('#albumGrid').innerHTML = groups.length ? groups.map(function (g) {
+    return '<h3>' + esc(g.title) + '</h3>' + order.filter(function (k) { var id = C.cats[k].group; return g.id ? id === g.id : !id || !known(id); }).map(snap).join('');
+  }).join('') : order.map(snap).join('');
 }
 function openSnap(c) {
   var n = (S.met || {})[catKey(c)] || 0, homes = (c.places || []).map(function (p) { return (PLACES.filter(function (x) { return x.id === p; })[0] || {}).name; }).filter(Boolean);

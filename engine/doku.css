@@ -389,11 +389,12 @@ html.dark .scenelabel { color: #fff; opacity: .42; }
 html.dark #game.scened .topbar .title { text-shadow: 0 1px 5px rgba(0,0,0,.7); }
 .scenelabel { opacity: .62; }
 /* who is talking: big enough to read over any background */
-.hostav .nm { position: relative; z-index: 3; margin-top: 2px; font-size: 18px; line-height: 27px; padding: 0 15px; letter-spacing: .8px; border: 3px solid var(--ink); border-radius: 15px; box-shadow: 0 0 0 3px #fffdf6, 0 6px 0 2px rgba(20, 12, 30, .45); font-weight: 900; }
+.hostav .nm { position: relative; z-index: 3; margin-top: 2px; font-size: 16px; line-height: 24px; padding: 0 13px; letter-spacing: .7px; border: 3px solid var(--ink); border-radius: 15px; box-shadow: 0 0 0 3px #fffdf6, 0 6px 0 2px rgba(20, 12, 30, .45); font-weight: 900; }
 
 /* the album */
 .homelinks.four { gap: 7px; } .homelinks.four .btn { padding: 9px 10px; font-size: 15px; }
 #albumGrid { flex: 1 1 auto; min-height: 0; overflow-y: auto; width: 100%; max-width: 520px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px 14px; align-content: start; padding: 14px 8px 24px; -webkit-overflow-scrolling: touch; touch-action: pan-y; }
+#albumGrid h3 { grid-column: 1 / -1; margin: 8px 0 -4px; font-size: 23px; font-weight: 900; line-height: 1.2; text-align: center; color: var(--text); } #albumGrid h3:first-child { margin-top: 0; }
 .snap { background: #fff; border: 3px solid var(--ink); border-radius: 6px; padding: 7px 7px 5px; transform: rotate(var(--r)); box-shadow: 0 4px 0 var(--ink); color: #3b2f4a; min-width: 0; }
 .snap .ph { display: block; background: var(--photo, #fff1f8); border: 2px solid var(--ink); padding: 9px; }
 .snap .ph svg, .snap .ph img { display: block; width: 100%; aspect-ratio: 1; height: auto; overflow: visible; }
