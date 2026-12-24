@@ -86,7 +86,7 @@ button { font-family: inherit; font-weight: 800; color: inherit; border: 0; back
 .hostbar .bubble { background: color-mix(in srgb, #fffbe8 var(--bubble-a, 100%), transparent); }
 .hostbar .bubble::before { background: color-mix(in srgb, #fffbe8 var(--bubble-a, 100%), transparent); }
 html.seethru .hostbar .bubble::before { clip-path: polygon(0 0, 0 100%, 100% 100%); }
-.hero .bubble { flex: none; width: 100%; max-width: none; border-radius: 28px; font-size: 17px; margin-top: 12px; }
+.hero .bubble { display: flex; align-items: center; justify-content: center; flex: none; width: 100%; max-width: none; border-radius: 28px; font-size: 17px; margin-top: 12px; }
 .hero .bubble::before { left: calc(50% - 8px); bottom: auto; top: -10px; border: 0; border-left: 2.5px solid #8a79b8; border-top: 2.5px solid #8a79b8; transform: rotate(45deg); }
 .hostbar { width: 100%; max-width: 600px; display: flex; align-items: center; justify-content: center; gap: 0; padding: 0 2px; min-height: 120px; }
 .hostbar:not(.on) .hostav, .hostbar:not(.on) .bubble { display: none; }

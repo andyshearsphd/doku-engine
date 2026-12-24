@@ -402,11 +402,12 @@ function castDeal(kind, id, n) {
   /* is this one of the boards where the extra rare ones may turn up, and how many boards of the same sort came before it */
   var U = C.casting.ultra, big = (U.places || {})[pid] || U.size, turn = 0, open, sort = { true: 0, false: 0 }, step = Math.max(1, PLACES.length), ultras = C.cats.some(function (c) { return c.tier === 'ultra'; });
   /* how many of each tier a board gets. A place with rareEvery: 4 fills its rare slot on one board in four, the first one included,
-     and gives it to a good one on the others */
-  var every = (place && place.rareEvery) || 1, slots = 0, sum = [0, 0, 0];
-  function wants(size, nth) { var m = mixFor(size).slice(); if (m[2] && (nth == null ? slots++ : nth) % every) { m[1] += m[2]; m[2] = 0; } return m; }
+     and gives it to a good one on the others. A place with wild: 'foster' keeps one spot on every board for anyone of that group who
+     lives there, whatever the tier. The spot comes from the favorites (or, with none on that size, the good ones) */
+  var every = (place && place.rareEvery) || 1, slots = 0, sum = [0, 0, 0], wild = place && place.wild, dealt = 0;
+  function wants(size, nth) { var m = mixFor(size).slice(); if (m[2] && (nth == null ? slots++ : nth) % every) { m[1] += m[2]; m[2] = 0; } if (wild) { if (m[0]) m[0]--; else if (m[1]) m[1]--; } return m; }
   function deal(size) { var yes = size >= big && ++turn % U.every === 0; return ultras && yes; }
-  if (kind === 'level') { for (j = id % step; j < id; j += step) { var sz = levelCfg(j).size, m = wants(sz); sort[deal(sz)] += m[2] || 0; for (i = 0; i < 3; i++) sum[i] += m[i] || 0; } open = deal(n); var mine = wants(n); }
+  if (kind === 'level') { for (j = id % step; j < id; j += step) { var sz = levelCfg(j).size, m = wants(sz); sort[deal(sz)] += m[2] || 0; for (i = 0; i < 3; i++) sum[i] += m[i] || 0; dealt++; } open = deal(n); var mine = wants(n); }
   else { var nth = Math.floor(dayNumber(id) / step); open = ultras && n >= big && nth % U.every === U.every - 1; sort[open] = open ? Math.floor(nth / U.every) : nth - Math.floor(nth / U.every); mine = wants(n, nth); }
   C.cats.forEach(function (c, k) { if (c.tier !== 'party' && (c.tier !== 'ultra' || open)) if (!pid || !c.places || c.places.indexOf(pid) >= 0) here.push(k); });
   here.forEach(function (k) { if (C.cats[k].tier === 'always' && out.length < n) out.push(k); });
@@ -418,6 +419,14 @@ function castDeal(kind, id, n) {
     else before = kind === 'level' ? sum[t] : Math.floor(nth / (tier === 'rare' ? every : 1)) * want;
     for (i = 0; i < want && i < deck.length && out.length < n; i++) out.push(deck[(before + i) % deck.length]);
   });
+  if (wild) {   /* they take turns too: everyone once, in a new order each time around */
+    var pool = [], turnNo = kind === 'level' ? dealt : nth;
+    C.cats.forEach(function (c, k) { if (c.group === wild && c.tier !== 'party' && c.tier !== 'always' && (!c.places || c.places.indexOf(pid) >= 0)) pool.push(k); });
+    if (pool.length) {
+      var round = seededShuffle(pool, 'wild|' + pid + '|' + Math.floor(turnNo / pool.length));
+      for (i = 0; i < round.length; i++) { j = round[(turnNo + i) % round.length]; if (out.length < n && out.indexOf(j) < 0) { out.push(j); break; } }
+    }
+  }
   seededShuffle(here.slice(), 'fill|' + kind + '|' + id).forEach(function (k) { if (out.length < n && out.indexOf(k) < 0) out.push(k); });
   return seededShuffle(out, 'seat|' + kind + '|' + id);
 }
@@ -779,11 +788,27 @@ function heroSay(fromTap) {
 }
 function showHero(sp, fromTap) {
   var av = $('#heroAv');
-  $('#heroSay').innerHTML = swrap(sp.t);
+  $('#heroSay').innerHTML = heroText(sp.t);
   if (fromTap) meow(sp.name);
   av.innerHTML = sp.isRue ? art(HOST_ART, true) : sp.face();
   bump(av, sp.isRue ? 'talk' : 'wobble');
 }
+/* The quote on the home screen has the height of the longest one it can ever show, so nothing below it moves when the quote
+   changes. If that is too much for a small screen, the face gives up the room. */
+function heroText(t) { return '<div>' + swrap(t) + '</div>'; }
+function fitHero() {
+  if (!hostOn || current !== 'home') return;
+  var say = $('#heroSay'), stage = $('.herostage'), home = $('#home'), html = say.innerHTML, most = 0, all = [], K = H.poke || {};
+  [H].concat(guests).forEach(function (g) { var L = g.lines || {}; all = all.concat(L.welcome || [], L.welcomeReply || []); });
+  (K.steps || []).concat(K.after || []).forEach(function (p) { all.push(p.line); });
+  say.style.height = stage.style.width = stage.style.height = '';
+  all.forEach(function (t) { say.innerHTML = heroText(t); most = Math.max(most, say.offsetHeight); });
+  say.innerHTML = html; if (most) say.style.height = most + 'px';
+  var kids = [].filter.call(home.children, function (e) { return e.offsetHeight; }), cs = getComputedStyle(home), last = kids[kids.length - 1];
+  var over = Math.ceil(last.getBoundingClientRect().bottom - kids[0].getBoundingClientRect().top - (home.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom)));
+  if (over > 0) stage.style.width = stage.style.height = Math.max(96, stage.offsetHeight - over) + 'px';
+}
+window.addEventListener('resize', fitHero);
 /* host.poke (optional): keep tapping the face on the home screen and the host loses patience. steps: [{taps, name, art, line, out}].
    Each step answers at that many quick taps; between steps the face just wobbles. A step with out: true leaves the screen, and
    "after" ({name, art, line}) takes the spot. */
@@ -907,6 +932,7 @@ function paintHome() {
   cont.textContent = C.text.continueGame;
   var st = streak();
   $('#streak').textContent = (dailyOn && st > 0) ? ('Daily streak: ' + st + (st === 1 ? ' day' : ' days')) : '';
+  fitHero();
 }
 function streak() {
   var d = new Date(), n = 0;

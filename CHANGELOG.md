@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.32.0 (2026-12-24)
+
+- `wild` on a place: one spot on every board is kept for a critter of that `group` who lives there, whatever its tier (extra rare ones too). They take turns in a new order each time around. The spot comes from the favorites.
+- One new check in `tests/run.js` (70 in all).
+- The check for the extra rare ones looks at 40 levels. With 16 it could miss them, depending on the game's puzzles.
+
+## 1.31.1 (2026-12-24)
+
+- The buttons on the home screen no longer move with the length of the quote: the bubble always has the height of the longest one. On a small screen the face makes room. One new check in `tests/run.js` (69 in all).
+
 ## 1.31.0 (2026-12-24)
 
 - `rareEvery` on a place: its rare slot is only filled on every Nth board, and a good one steps in on the others. For a place with few rare critters.
