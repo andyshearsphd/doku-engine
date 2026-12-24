@@ -44,7 +44,7 @@ The repo root is itself a working demo game, so you can also just open `index.ht
 - **Name:** title, subtitle, saved progress name (`seed` plus `title`).
 - **Optional features, all driven by config:**
   - `casting` with `cats[].tier`: a fresh mix of critters per puzzle, by how much you like them
-  - `places`: puzzles rotate through places, each with its own critters and background scenes
+  - `places`: puzzles rotate through places, each with its own critters and background scenes. One with `levels` only turns up on those
   - `cats[].lines`: board critters speak when placed; `winLines` for their win screen; `gag`: a wrong guess interloper
   - `cameos`: a chance after a round that another critter takes the speech bubble
   - `rare`: a very rare critter that shows up on the board, with a reaction from the host
@@ -88,7 +88,7 @@ The table shows the engine version each game actually has in its `engine/VERSION
 | Game | Repo | Engine version |
 | --- | --- | --- |
 | Ruedoku | [andyshearsphd/Ruedoku](https://github.com/andyshearsphd/Ruedoku) | 1.27.0 |
-| Boobadoku | [andyshearsphd/Boobadoku](https://github.com/andyshearsphd/Boobadoku) | 1.27.1 |
+| Boobadoku | [andyshearsphd/Boobadoku](https://github.com/andyshearsphd/Boobadoku) | 1.28.0 |
 
 ## Layout
 

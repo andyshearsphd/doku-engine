@@ -368,11 +368,14 @@ C.cats.forEach(function (c) { if (c.image) { var im = new Image(); im.src = c.im
 
 /* ================= places, casting and critter lines ================= */
 /* places (optional): levels take them in turn, each with its own background scenes from CRITTERS.scenes */
-var PLACES = C.places || [];
+/* a place with levels: [123, 234] is only seen on those levels and is not part of the rotation. With crew: 'found', anyone
+   already in the album can be on its boards, wherever they are from. hash opens the first of its levels for a look. */
+var SPOTS = (C.places || []).filter(function (p) { return p.levels; }), PLACES = (C.places || []).filter(function (p) { return !p.levels; });
+function spotFor(kind, id) { return kind === 'level' ? SPOTS.filter(function (p) { return p.levels.indexOf(id + 1) >= 0; })[0] : null; }
 function roundNo(kind, id) { return kind === 'level' ? id : dayNumber(id); }
 /* the party on this level, if any */
 function partyFor(kind, id) { return kind === 'level' ? C.parties.filter(function (p) { return p.every > 0 && (id + 1) % p.every === 0; })[0] : null; }
-function placeFor(kind, id) { var y = partyFor(kind, id), at = y && PLACES.filter(function (p) { return p.id === y.place; })[0]; if (at) return at; return PLACES.length ? PLACES[roundNo(kind, id) % PLACES.length] : null; }
+function placeFor(kind, id) { var y = partyFor(kind, id), at = y && PLACES.filter(function (p) { return p.id === y.place; })[0]; if (at || (at = spotFor(kind, id))) return at; return PLACES.length ? PLACES[roundNo(kind, id) % PLACES.length] : null; }
 function inPlace(x) { return !x.places || !G || !G.place || x.places.indexOf(G.place) >= 0; }
 function seededShuffle(a, sig) {
   var r = Engine.rng(Engine.hashString(C.seed + '|' + sig)), i, j, t;
@@ -387,6 +390,12 @@ function mixFor(n) { var m = C.casting.mix || {}; while (n > 0 && !m[n]) n--; re
 function castDeal(kind, id, n) {
   var place = placeFor(kind, id), pid = place ? place.id : '', out = [], here = [], i, j, y = partyFor(kind, id);
   if (y) { C.cats.forEach(function (c, k) { if (c.tier === 'party' && c.party === y.id) out.push(k); }); return seededShuffle(out, 'seat|' + kind + '|' + id); }
+  if (place && place.crew === 'found') {   /* the regulars, then whoever she has met, then (only if that is too few) anyone */
+    var mix = function (a) { for (i = a.length - 1; i > 0; i--) { j = Math.floor(Math.random() * (i + 1)); var t = a[i]; a[i] = a[j]; a[j] = t; } return a; }, met = S.met || {}, all = C.cats.map(function (c, k) { return k; });
+    all.filter(function (k) { return C.cats[k].tier === 'always'; }).concat(mix(all.filter(function (k) { return met[catKey(C.cats[k])]; })), mix(all.filter(function (k) { return C.cats[k].tier !== 'party'; })))
+      .forEach(function (k) { if (out.length < n && out.indexOf(k) < 0) out.push(k); });
+    return mix(out);
+  }
   C.cats.forEach(function (c, k) { if (c.tier !== 'party') if (!pid || !c.places || c.places.indexOf(pid) >= 0) here.push(k); });
   here.forEach(function (k) { if (C.cats[k].tier === 'always' && out.length < n) out.push(k); });
   TIERS.forEach(function (tier, t) {
@@ -1017,7 +1026,12 @@ function newGame(kind, id, puz, title, restore) {
     elapsed: 0, t0: Date.now(), running: false, over: false, pendingTap: {}, combo: 0, ollie: -1, pz: puzId(puz)
   };
   var place = placeFor(kind, id); G.place = place ? place.id : '';
-  if (C.casting.enabled) G.crit = castDeal(kind, id, n);
+  if (C.casting.enabled) {
+    /* a random crew is kept with the round, so the same ones are there when it is picked up again */
+    var crew = restore && place && place.crew === 'found' && (restore.crew || []).map(function (a) { return C.cats.map(catKey).indexOf(a); });
+    G.crit = crew && crew.length === n && crew.indexOf(-1) < 0 ? crew : castDeal(kind, id, n);
+    if (place && place.crew === 'found') G.crew = G.crit.map(function (k) { return catKey(C.cats[k]); });
+  }
   else if (C.critterOrder === 'shuffle') G.crit = critterDeal(kind, id);
   paintScene(kind, id);
   var ollieNew = false;
@@ -1068,7 +1082,7 @@ function saveCur() {
   if (!G || G.preview) return;   /* nothing loaded yet, or only a look: leave the saved game alone */
   if (G.over) { setSlot(G.kind, null); persist(); return; }
   setSlot(G.kind, { pz: G.pz, kind: G.kind, idx: G.kind === 'level' ? G.id : undefined, date: G.kind === 'daily' ? G.id : undefined,
-    cells: Array.prototype.slice.call(G.cells), lives: G.lives, hintsUsed: G.hintsUsed, mistakes: G.mistakes, elapsed: elapsed(), credit: G.credit, ollie: G.ollie, owed: G.owed });
+    cells: Array.prototype.slice.call(G.cells), lives: G.lives, hintsUsed: G.hintsUsed, mistakes: G.mistakes, elapsed: elapsed(), credit: G.credit, ollie: G.ollie, owed: G.owed, crew: G.crew });
   persist();
 }
 
@@ -1185,7 +1199,7 @@ function recomputeAuto() {
 function crowd() {
   if (G.crowd) return G.crowd;
   var L = C.icons.lives || {}, n = {}, top = 0, k;
-  for (var g = 0; g < G.puz.n; g++) { var c = catForRegion(g); k = c.tier === 'party' ? 'party' : c.kind; if (c !== OLLIE && L[k]) top = Math.max(top, n[k] = (n[k] || 0) + num((C.icons.livesWeight || {})[k], 1)); }
+  for (var g = 0; g < G.puz.n; g++) { var c = catForRegion(g); k = c.tier === 'party' && partyFor(G.kind, G.id) ? 'party' : c.kind; if (c !== OLLIE && L[k]) top = Math.max(top, n[k] = (n[k] || 0) + num((C.icons.livesWeight || {})[k], 1)); }
   G.crowd = []; for (k in L) if (n[k] === top && top) G.crowd.push(k);
   return G.crowd;
 }
@@ -1997,4 +2011,6 @@ if (FORCE) {
 /* a party level can be looked at early. Nothing about it is saved. */
 var fy = FORCE && C.parties.filter(function (p) { return String(p.hash || '').toLowerCase() === FORCE; })[0];
 if (fy) { FORCE = ''; previewing = true; startLevel(fy.every - 1); }
+var fs = FORCE && SPOTS.filter(function (p) { return String(p.hash || '').toLowerCase() === FORCE; })[0];
+if (fs) { FORCE = ''; previewing = true; startLevel(fs.levels[0] - 1); }
 })();

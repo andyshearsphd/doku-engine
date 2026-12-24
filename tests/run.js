@@ -415,6 +415,14 @@ check('gifts: hints from the streak and from notes go on the pile and are kept',
     h.right = await h.page.evaluate(() => { const p = window.__puz[window.__puz.length - 1]; return p.sol.map((c, r) => r * p.n + c); }); await winNow(h); eq((await h.save()).pile, want + 2, 'hints on day ' + (before + 1)); await h.ctx.close();
   }
 });
+check('places: one with levels is only on those, with a crew from the album that stays when the round is picked up again', async () => {
+  const extra = ';CONFIG.host=Object.assign({},CONFIG.host,{enabled:true});CONFIG.takeover={enabled:false};CONFIG.parties=[];CONFIG.album={enabled:true};CONFIG.places=[{id:"a",name:"A",scenes:[]},{id:"b",name:"B",scenes:[]},{id:"z",name:"Z",scenes:[],levels:[3],crew:"found",hash:"spot"}];CONFIG.casting={enabled:true,everyoneSpeaks:true,placeChance:1,mix:{4:[4,0,0]}};CONFIG.cats=[0,1,2,3,4,5,6,7,8,9,10,11,12,13].map(function(i){return{name:"N"+i,art:"n"+i,color:"#fff",tier:i%2?"rare":"fave",places:[i<7?"a":"b"],lines:["x"]}});CONFIG.levels=[{size:4,maxTier:2},{size:4,maxTier:2},{size:4,maxTier:2},{size:4,maxTier:2}];';
+  const met = { n1: 1, n5: 1, n9: 1, n13: 1 }, crew = async (g) => ((await g.save()).cur || {}).crew;
+  const g = await open({ extra, save: saveOf({ done: rounds(3), met }) }); await g.openLevels(); await g.level(2); const one = await crew(g); eq(one.slice().sort(), ['n1', 'n13', 'n5', 'n9'], 'who is there');
+  await press(g, '#gameBack'); await press(g, '#levelsBack'); for (let k = 0; k < 3; k++) { await g.page.reload(); await wait(300); await press(g, '#btnContinue'); await wait(400); eq(await crew(g), one, 'the crew when picked up again'); }
+  await press(g, '#gameBack'); await press(g, '#levelsBack'); await press(g, '#btnPlay'); for (const i of [0, 1, 3]) { await g.level(i); eq(await crew(g), undefined, 'level ' + (i + 1) + ' has its usual crew'); await press(g, '#gameBack'); } eq(g.errs, [], 'script errors'); await g.ctx.close();
+  const h = await open({ extra, hash: '#spot', save: saveOf({ done: rounds(1) }) }); await wait(500); eq([(await h.view()).title, (await h.save()).cur], ['Level 3', null], 'a look'); eq(h.errs, [], 'script errors');
+});
 check('party: a level with its own cast and nobody else, and a look at it saves nothing', async () => {
   const extra = ';CONFIG.host=Object.assign({},CONFIG.host,{enabled:true});CONFIG.cats=CONFIG.cats.filter(function(c){return c.tier!=="party"}).concat([1,2,3,4,5].map(function(i){return{name:"P"+i,art:"p"+i,color:"#fff",tier:"party",party:"p",linesKey:"p",lines:["yip"]}}));CONFIG.casting=Object.assign({},CONFIG.casting,{enabled:true,everyoneSpeaks:true,placeChance:0});CONFIG.parties=[{id:"p",every:3,size:5,title:"Party",hash:"party"}];CONFIG.levels=[];';
   const g = await open({ extra, hash: '#party', save: saveOf({ done: rounds(1), pile: 2 }) }); await wait(700); eq((await g.view()).title, 'Party', 'the title');

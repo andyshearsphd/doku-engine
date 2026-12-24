@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.28.0 (2026-12-23)
+
+- A place can have `levels: [123, 234]`: it is only seen on those levels and stays out of the rotation. `crew: 'found'` puts anyone already in the album on its boards, wherever they are from, and the crew is kept with the round. `hash` opens it for a look.
+- Party critters only count as a party for the lives on a party level.
+- One new check in `tests/run.js` (65 in all).
+
 ## 1.27.1 (2026-12-23)
 
 - The ten in a row parade no longer gives anyone away: in a game with an album, only critters already found march. One new check (64 in all).
