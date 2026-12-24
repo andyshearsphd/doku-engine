@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.31.0 (2026-12-24)
+
+- `rareEvery` on a place: its rare slot is only filled on every Nth board, and a good one steps in on the others. For a place with few rare critters.
+- One new check in `tests/run.js` (68 in all).
+
 ## 1.30.0 (2026-12-23)
 
 - A new tier, `ultra`, for critters who should hardly ever turn up. They have no slot of their own: they join the rare ones on every Nth big board of each place (`casting.ultra`: `size`, `every`, and `places` for a place with its own size).

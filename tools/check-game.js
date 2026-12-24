@@ -63,7 +63,7 @@ exports.checkGame = function (dir, tweak) {
   // places and scenes
   const places = list(C.places), ids = places.map((p) => p.id), scenes = Object.keys(CR.scenes || {});
   const at = (x, who) => { if (x && x.places !== undefined) list(x.places).forEach((p) => { if (ids.indexOf(p) < 0) bad(who + ': no place called "' + p + '"' + near(p, ids)); }); };
-  places.forEach((p) => { if (p.levels && (!Array.isArray(p.levels) || !p.levels.length || p.levels.some((n) => !(n > 0) || n % 1))) bad('place ' + p.id + ': levels must be a list of level numbers'); if (p.crew && p.crew !== 'found') bad('place ' + p.id + ': crew can only be "found"'); });
+  places.forEach((p) => { if (p.levels && (!Array.isArray(p.levels) || !p.levels.length || p.levels.some((n) => !(n > 0) || n % 1))) bad('place ' + p.id + ': levels must be a list of level numbers'); if (p.rareEvery != null && !(p.rareEvery >= 1 && p.rareEvery % 1 === 0)) bad('place ' + p.id + ': rareEvery must be a whole number'); if (p.crew && p.crew !== 'found') bad('place ' + p.id + ': crew can only be "found"'); });
   places.forEach((p) => list(p.scenes).forEach((s) => { if (scenes.indexOf(s) < 0) bad('place ' + p.id + ': no scene called "' + s + '"' + near(s, scenes)); }));
   scenes.forEach((s) => { try { for (const dark of [false, true]) { const h = CR.scenes[s](dark); if (!/<svg/.test(h)) bad('scene "' + s + '" is not an <svg>'); if (/undefined|NaN/.test(h)) bad('scene "' + s + '" has a broken number'); [...h.matchAll(/href="([^"]+)"/g)].forEach((m) => file(m[1], 'scene ' + s)); } } catch (e) { bad('scene "' + s + '" stops with an error: ' + e.message); } });
   cats.forEach((c) => at(c, c.name)); at(C.gag, 'gag');

@@ -401,18 +401,21 @@ function castDeal(kind, id, n) {
   }
   /* is this one of the boards where the extra rare ones may turn up, and how many boards of the same sort came before it */
   var U = C.casting.ultra, big = (U.places || {})[pid] || U.size, turn = 0, open, sort = { true: 0, false: 0 }, step = Math.max(1, PLACES.length), ultras = C.cats.some(function (c) { return c.tier === 'ultra'; });
+  /* how many of each tier a board gets. A place with rareEvery: 4 fills its rare slot on one board in four, the first one included,
+     and gives it to a good one on the others */
+  var every = (place && place.rareEvery) || 1, slots = 0, sum = [0, 0, 0];
+  function wants(size, nth) { var m = mixFor(size).slice(); if (m[2] && (nth == null ? slots++ : nth) % every) { m[1] += m[2]; m[2] = 0; } return m; }
   function deal(size) { var yes = size >= big && ++turn % U.every === 0; return ultras && yes; }
-  if (kind === 'level') { for (j = id % step; j < id; j += step) { var sz = levelCfg(j).size; sort[deal(sz)] += mixFor(sz)[2] || 0; } open = deal(n); }
-  else { var nth = Math.floor(dayNumber(id) / step); open = ultras && n >= big && nth % U.every === U.every - 1; sort[open] = open ? Math.floor(nth / U.every) : nth - Math.floor(nth / U.every); }
+  if (kind === 'level') { for (j = id % step; j < id; j += step) { var sz = levelCfg(j).size, m = wants(sz); sort[deal(sz)] += m[2] || 0; for (i = 0; i < 3; i++) sum[i] += m[i] || 0; } open = deal(n); var mine = wants(n); }
+  else { var nth = Math.floor(dayNumber(id) / step); open = ultras && n >= big && nth % U.every === U.every - 1; sort[open] = open ? Math.floor(nth / U.every) : nth - Math.floor(nth / U.every); mine = wants(n, nth); }
   C.cats.forEach(function (c, k) { if (c.tier !== 'party' && (c.tier !== 'ultra' || open)) if (!pid || !c.places || c.places.indexOf(pid) >= 0) here.push(k); });
   here.forEach(function (k) { if (C.cats[k].tier === 'always' && out.length < n) out.push(k); });
   TIERS.forEach(function (tier, t) {
     var deck = seededShuffle(here.filter(function (k) { var x = C.cats[k].tier; return x === tier || (x === 'ultra' && tier === 'rare'); }), 'deck|' + pid + '|' + tier);
     if (!deck.length) return;
-    var want = mixFor(n)[t] || 0, before = 0;
+    var want = mine[t] || 0, before;
     if (tier === 'rare' && ultras) before = kind === 'level' ? sort[open] : sort[open] * want;
-    else if (kind === 'level') for (j = id % step; j < id; j += step) before += mixFor(levelCfg(j).size)[t] || 0;
-    else before = Math.floor(dayNumber(id) / step) * want;
+    else before = kind === 'level' ? sum[t] : Math.floor(nth / (tier === 'rare' ? every : 1)) * want;
     for (i = 0; i < want && i < deck.length && out.length < n; i++) out.push(deck[(before + i) % deck.length]);
   });
   seededShuffle(here.slice(), 'fill|' + kind + '|' + id).forEach(function (k) { if (out.length < n && out.indexOf(k) < 0) out.push(k); });
