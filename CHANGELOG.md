@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.29.0 (2026-12-23)
+
+- Regions that touch get colors that are easy to tell apart, in every game. The board picks from the palette so that look-alikes are kept away from each other, also for people who mix up red and green or blue and purple. A board always gets the same colors, in light and in dark mode. The puzzles do not change.
+- One new check in `tests/run.js` (66 in all).
+
 ## 1.28.0 (2026-12-23)
 
 - A place can have `levels: [123, 234]`: it is only seen on those levels and stays out of the rotation. `crew: 'found'` puts anyone already in the album on its boards, wherever they are from, and the crew is kept with the round. `hash` opens it for a look.

@@ -181,6 +181,20 @@ check('hints: one pile for every round, one more when it is empty or after three
   const h = await open({ extra: extra + 'CONFIG.levels=[{size:4,maxTier:2},{size:4,maxTier:2}];', save: saveOf({ pile: 12 }) }); await h.openLevels(); await h.level(0); await winNow(h); eq((await h.save()).pile, 13, 'after three stars'); await h.ctx.close();
   const o = await open({ extra, save: JSON.stringify({ done: rounds(8), daily: {}, bank: 2, gift: 3, sound: true }) }); await press(o, '#btnPlay'); await o.level(6); eq(await left(o), String(5 + base), 'what an older save had'); eq([(await o.save()).bank, (await o.save())['gift']], [undefined, undefined], 'the old counts are gone'); eq(o.errs, [], 'script errors');
 });
+check('colors: look-alikes do not touch, and a board keeps its colors', async () => {
+  const read = (g) => g.page.evaluate(() => [...document.querySelectorAll('#board .cell')].map((e) => [e.style.backgroundColor, e.className.match(/p\d+/)[0]]));
+  /* two greens, two blues and two that stand apart: with four regions no pair of look-alikes should ever touch */
+  const pal = ['#208040', '#248444', '#2040c0', '#2444c4', '#f0e060', '#ffffff', '#208441', '#2441c1', '#1f7f3f', '#1f3fbf'];
+  const g = await open({ extra: ';CONFIG.takeover={enabled:false};CONFIG.theme=Object.assign({},CONFIG.theme,{mode:"light",palette:' + JSON.stringify(pal) + '});if(CONFIG.theme.dark)CONFIG.theme.dark=Object.assign({},CONFIG.theme.dark,{palette:' + JSON.stringify(pal) + '});CONFIG.levels=[1,2,3,4,5,6].map(function(){return{size:4,maxTier:2}});', save: saveOf({ done: rounds(5) }) });
+  const kind = (c) => { const v = c.match(/\d+/g).map(Number); return v[0] > 200 ? 'other' + v[2] : v[2] > 150 ? 'blue' : 'green'; };
+  for (let k = 0; k < 6; k++) {
+    await g.openLevels(); await g.level(k); const a = await read(g), reg = await g.page.evaluate(() => { const p = window.__puz[window.__puz.length - 1]; return [].concat.apply([], p.reg); });
+    const by = {}; a.forEach((x, i) => { (by[reg[i]] = by[reg[i]] || new Set()).add(x.join()); }); ok(Object.values(by).every((s) => s.size === 1), 'one color for a region'); eq(new Set(a.map((x) => x[0])).size, 4, 'different colors');
+    for (let i = 0; i < 16; i++) for (const j of [i % 4 < 3 ? i + 1 : -1, i < 12 ? i + 4 : -1]) if (j >= 0 && reg[i] !== reg[j]) ok(kind(a[i][0]) !== kind(a[j][0]), 'look-alikes touch on level ' + (k + 1) + ': ' + a[i][0] + ' and ' + a[j][0]);
+    if (k === 5) { await g.page.reload(); await wait(300); await press(g, '#btnContinue'); await wait(400); eq(await read(g), a, 'the colors after a reload'); } else { await press(g, '#gameBack'); await press(g, '#levelsBack'); }
+  }
+  eq(g.errs, [], 'script errors');
+});
 check('lives: the icon follows who has the most on the board, and a tie mixes', async () => {
   const run = async (kinds, tier, more) => { const g = await open({ extra: ';CONFIG.rules=Object.assign({},CONFIG.rules,{lives:3});CONFIG.icons=Object.assign({},CONFIG.icons,{life:"L",lives:{cat:"C",dog:"D",party:"P"},livesWeight:' + JSON.stringify(more || {}) + '});CONFIG.casting={enabled:false};CONFIG.critterOrder="fixed";CONFIG.places=[];CONFIG.levels=[{size:4,maxTier:2}];CONFIG.cats=' + JSON.stringify(kinds.map((k, i) => ({ name: 'N' + i, art: 'n' + i, color: '#fff', kind: k, tier: tier || (k === 'boss' ? 'always' : 'good') }))) + ';' }); await g.openLevels(); await g.level(0); const t = await g.text('#lives'); eq(g.errs, [], 'script errors'); await g.ctx.close(); return t; };
   eq([await run(['cat', 'cat', 'dog', 'boss']), await run(['dog', 'dog', 'dog', 'cat']), await run(['cat', 'cat', 'dog', 'dog']), await run(['rat', 'rat', 'boss', 'boss']), await run(['cat', 'dog', 'dog', 'rat'], '', { cat: 3 })], ['CCC', 'DDD', 'CDC', 'LLL', 'CCC'], 'the icons');

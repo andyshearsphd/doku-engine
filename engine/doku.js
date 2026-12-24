@@ -214,6 +214,7 @@ var LIGHT_THEME = C.theme, HAS_DARK = !!C.theme.dark, darkOn = false;
   var ttl = document.querySelector('meta[name=apple-mobile-web-app-title]'); if (ttl) ttl.setAttribute('content', C.title);
   if (t.icon) { var lk = document.createElement('link'); lk.rel = 'apple-touch-icon'; lk.href = t.icon; document.head.appendChild(lk); }
 })();
+var PALETTE_LIGHT = C.theme.palette, PALETTE_DARK = (C.theme.dark || {}).palette;
 function applyTheme(dark) {
   darkOn = HAS_DARK && !!dark;
   C.theme = darkOn ? merge(LIGHT_THEME, LIGHT_THEME.dark) : LIGHT_THEME;
@@ -1090,12 +1091,58 @@ function inkRgb(a) {
   var m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(C.theme.ink || '#3b2f4a') || [0, '3b', '2f', '4a'];
   return 'rgba(' + parseInt(m[1], 16) + ',' + parseInt(m[2], 16) + ',' + parseInt(m[3], 16) + ',' + a + ')';
 }
+/* ---------- colors for the regions ----------
+   Regions that touch get colors that are easy to tell apart, also for eyes that mix up red and green or blue and purple. The
+   difference between two colors is the smallest of three: as most people see them, and as seen without the green or the red cones,
+   in light and in dark mode, so a board keeps its colors when the mode changes. */
+var COLOR_GAP = null;
+function colorGaps() {
+  if (COLOR_GAP) return COLOR_GAP;
+  var SEE = [null, [.367322, .860646, -.227968, .280085, .672501, .047413, -.01182, .04294, .968881], [.152286, 1.052583, -.204868, .114503, .786281, .099216, -.003882, -.048116, 1.051998]];
+  function mul(m, v) { return [0, 3, 6].map(function (i) { return Math.max(0, m[i] * v[0] + m[i + 1] * v[1] + m[i + 2] * v[2]); }); }
+  function views(hex) {
+    var m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex) || [0, '80', '80', '80'];
+    var v = [1, 2, 3].map(function (i) { var x = parseInt(m[i], 16) / 255; return x <= .04045 ? x / 12.92 : Math.pow((x + .055) / 1.055, 2.4); });
+    return SEE.map(function (s) {
+      var c = mul([.4122214708, .5363325363, .0514459929, .2119034982, .6806995451, .1073969566, .0883024619, .2817188376, .6299787005], s ? mul(s, v) : v).map(Math.cbrt);
+      return [.2104542553 * c[0] + .793617785 * c[1] - .0040720468 * c[2], 1.9779984951 * c[0] - 2.428592205 * c[1] + .4505937099 * c[2], .0259040371 * c[0] + .7827717662 * c[1] - .808675766 * c[2]];
+    });
+  }
+  var sets = [PALETTE_LIGHT, PALETTE_DARK].filter(Boolean).map(function (p) { return p.map(views); }), k = C.theme.palette.length;
+  COLOR_GAP = [];
+  for (var a = 0; a < k; a++) for (var b = COLOR_GAP[a] = [], j = 0; j < k; j++) {
+    b[j] = 9;
+    sets.forEach(function (V) { if (V[a] && V[j]) for (var s = 0; s < 3; s++) b[j] = Math.min(b[j], (s ? 1.15 : 1) * Math.hypot(V[a][s][0] - V[j][s][0], V[a][s][1] - V[j][s][1], V[a][s][2] - V[j][s][2])); });
+  }
+  return COLOR_GAP;
+}
+/* a color number for each region: the same every time for the same board */
+function regionColors(p) {
+  var n = p.n, D = colorGaps(), k = D.length, near = {}, E = [], i, j, r, c, best = null;
+  if (k < n) { for (best = [], i = 0; i < n; i++) best.push(i % k); return best; }
+  for (r = 0; r < n; r++) for (c = 0; c < n; c++) [[0, 1, 1], [1, 0, 1], [1, 1, .4], [1, -1, .4]].forEach(function (d) {
+    var g = p.reg[r][c], h = (p.reg[r + d[0]] || [])[c + d[1]]; if (h === undefined || h === g) return;
+    var key = Math.min(g, h) + '|' + Math.max(g, h); near[key] = Math.max(near[key] || 0, d[2]);   /* corners count for less */
+  });
+  for (var key in near) { var q = key.split('|'); E.push([+q[0], +q[1], near[key]]); }
+  function cost(a) { var t = 0; for (var e = 0; e < E.length; e++) t += E[e][2] * Math.exp(-D[a[E[e][0]]][a[E[e][1]]] / .025); return t; }
+  var rnd = Engine.rng(Engine.hashString('colors|' + p.reg.map(function (x) { return x.join(''); }).join('|')));
+  for (var go = 0; go < 12; go++) {
+    var a = [], t, now, was, better = true;
+    for (i = 0; i < k; i++) a.push(i);
+    if (go) for (i = k - 1; i > 0; i--) { j = Math.floor(rnd() * (i + 1)); t = a[i]; a[i] = a[j]; a[j] = t; }
+    now = cost(a);
+    while (better) { better = false; for (i = 0; i < n; i++) for (j = i + 1; j < k; j++) { t = a[i]; a[i] = a[j]; a[j] = t; was = cost(a); if (was < now - 1e-12) { now = was; better = true; } else { t = a[i]; a[i] = a[j]; a[j] = t; } } }
+    if (!best || now < best.cost - 1e-12) best = { cost: now, a: a.slice(0, n) };
+  }
+  return best.a;
+}
 function buildBoard() {
   var b = $('#board'), p = G.puz, n = p.n, pal = C.theme.palette, h = '';
   b.style.setProperty('--n', n);
   /* lines between squares: faint between squares of one region, darker between different regions.
      Each square draws its own side, so a region border is two thin lines side by side. */
-  var light = inkRgb(.28), dark = inkRgb(.58);
+  var tint = regionColors(p), light = inkRgb(.28), dark = inkRgb(.58);
   for (var r = 0; r < n; r++) {
     for (var c = 0; c < n; c++) {
       var g = p.reg[r][c], sh = [];
@@ -1105,8 +1152,8 @@ function buildBoard() {
         var diff = p.reg[rr][cc] !== g, w = diff ? .75 : .5, x = d[2] === 'left' ? w : d[2] === 'right' ? -w : 0, y = d[2] === 'top' ? w : d[2] === 'bottom' ? -w : 0;
         sh.push('inset ' + x + 'px ' + y + 'px 0 0 ' + (diff ? dark : light));
       });
-      var st = 'background-color:' + pal[g % pal.length] + ';box-shadow:' + (sh.join(',') || 'none');
-      h += '<div class="cell p' + (g % 10 + 1) + '" data-i="' + (r * n + c) + '" style="' + st + '"></div>';
+      var st = 'background-color:' + pal[tint[g]] + ';box-shadow:' + (sh.join(',') || 'none');
+      h += '<div class="cell p' + (tint[g] % 10 + 1) + '" data-i="' + (r * n + c) + '" style="' + st + '"></div>';
     }
   }
   b.innerHTML = h;
