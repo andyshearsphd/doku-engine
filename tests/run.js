@@ -520,6 +520,22 @@ check('chase: enough taps is a catch and a gift, too few is not, and then the ne
     await g.page.waitForSelector('#chaseOk', { timeout: 9000 }); eq((await g.save()).pile, good ? 3 : 2, good ? 'hints for a catch' : 'hints for a miss'); await press(g, '#chaseOk'); await wait(700); eq([(await g.view()).title, await popup(g)], ['Level 2', ''], 'what comes next'); eq(g.errs, [], 'script errors'); await g.ctx.close();
   }
 });
+check('clock strip: the right color before anything loads, in both modes, and again after a switch', async () => {
+  const T = CFG.theme, D = T.dark, light = T.gradient[0], dark = D ? (D.gradient || T.gradient)[0] : light, start = D && T.mode === 'dark' ? dark : light;
+  const rgb = (h) => 'rgb(' + [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)).join(', ') + ')';
+  const init = `navigator.__defineGetter__('standalone',()=>true);window.__bar=[];new MutationObserver(()=>{const m=[...document.querySelectorAll('meta[name=theme-color]')].map(x=>x.content).join();if(m&&__bar[__bar.length-1]!==m)__bar.push(m)}).observe(document,{childList:true,subtree:true,attributes:true});sessionStorage.opens=+(sessionStorage.opens||0)+1;`;
+  const look = (g) => g.page.evaluate(() => ({ bar: window.__bar, body: getComputedStyle(document.body).backgroundColor, html: getComputedStyle(document.documentElement).backgroundColor, opens: +sessionStorage.opens }));
+  for (const [mode, want] of [[undefined, start], ['light', light], ['dark', dark]]) {
+    const g = await open({ init, save: mode ? saveOf({ mode }) : undefined }); eq(await look(g), { bar: [want], body: rgb(want), html: rgb(want), opens: 1 }, 'opened with ' + (mode || 'no choice'));
+    if (D && mode) {
+      const other = mode === 'dark' ? light : dark;
+      await press(g, '#btnSettingsHome'); await press(g, '#setOk'); await wait(400); eq((await look(g)).opens, 1, 'opened again for nothing');
+      await press(g, '#btnSettingsHome'); await press(g, '#tgDark'); eq((await look(g)).bar, [want, other], 'the strip on a switch'); await press(g, '#setOk'); await wait(900);
+      eq(await look(g), { bar: [other], body: rgb(other), html: rgb(other), opens: 2 }, 'after the switch'); eq((await g.view()).screen, 'home', 'the screen');
+    }
+    eq(g.errs, [], 'script errors'); await g.ctx.close();
+  }
+});
 check('scenes: day in light mode, night in dark mode, and the switch repaints', async () => {
   const g = await open({ extra: ';CONFIG.places=[{id:"p",name:"P",scenes:["s"]}];CONFIG.cats.forEach(function(c){delete c.places});CONFIG.sceneLabels={s:"Here"};CONFIG.theme=Object.assign({},CONFIG.theme,{mode:"dark",dark:CONFIG.theme.dark||{background:"#111111"}});', after: ';Object.defineProperty(window.CRITTERS,"scenes",{writable:false,value:{s:function(dark){return "<svg data-when="+(dark?"night":"day")+"></svg>"}}});' }); await g.openLevels(); await g.level(0);
   const when = () => g.page.evaluate(() => document.querySelector('#scene svg').dataset.when); eq(await when(), 'night', 'in dark mode'); eq(await g.text('.scenelabel'), 'Here', 'the label');

@@ -227,10 +227,16 @@ function applyTheme(dark) {
   r.setProperty('--bubble-a', Math.round(Math.max(0, Math.min(1, num(t.bubbleOpacity, 1))) * 100) + '%');
   document.documentElement.classList.toggle('seethru', num(t.bubbleOpacity, 1) < 1);   /* a solid bubble keeps its plain tail */
   if (t.gradient && t.gradient.length >= 2) {
-    var g = t.gradient, grad = 'linear-gradient(160deg, ' + g[0] + ' 0%, ' + g[Math.floor(g.length / 2)] + ' 50%, ' + g[g.length - 1] + ' 100%)';
+    var g = t.gradient, grad = 'linear-gradient(160deg, ' + g[0] + ' 0%, ' + g[Math.floor(g.length / 2)] + ' 50%, ' + g[g.length - 1] + ' 100%) ' + g[0];   /* the plain color matters too: phones tint the strip behind the clock with it */
     document.documentElement.style.background = grad; document.body.style.background = grad;
   }
-  var meta = document.querySelector('meta[name=theme-color]'); if (meta) meta.setAttribute('content', t.gradient ? t.gradient[0] : t.background);
+  /* the strip behind the phone's clock. index.html already picked it (tools/bar.js); a change needs a new tag, not a new value */
+  var bar = t.gradient ? t.gradient[0] : t.background, meta = document.querySelector('meta[name=theme-color]');
+  r.setProperty('--bar', bar);
+  if (!meta || meta.getAttribute('content') !== bar) {
+    if (meta) meta.remove();
+    meta = document.createElement('meta'); meta.name = 'theme-color'; meta.content = bar; document.head.appendChild(meta);
+  }
   makeBg();
 }
 
@@ -300,6 +306,7 @@ if (!S) {
   S = readSave(SBACK) || cleanSave({});
 }
 applyTheme(S.mode ? S.mode === 'dark' : LIGHT_THEME.mode === 'dark');
+var openedDark = darkOn;   /* the look the page opened with */
 var saveWarned = false;   /* the player is told once per round when saving does not work */
 /* asOne(f): everything f saves is written once, right after it, so a move is one write to storage and not three */
 var saveHeld = 0, saveDue = false;
@@ -1948,7 +1955,11 @@ function renderSettings() {
     S.done = {}; S.daily = {}; S.cur = S.curDay = null; S.hot = S.pile = S.rescues = 0; delete S.said; delete S.seen; delete S.met; delete S.opened; G = null; persist(); backup();
     closeOv('ovSettings'); show('home');
   };
-  $('#setOk').onclick = function () { closeOv('ovSettings'); };
+  $('#setOk').onclick = function () {
+    closeOv('ovSettings');
+    /* on an iPhone's Home Screen the strip behind the clock keeps the color the game opened with, so open it again */
+    if (darkOn !== openedDark && navigator.standalone === true) { persist(); location.replace(location.pathname + location.search); }
+  };
 }
 
 /* ================= wiring ================= */

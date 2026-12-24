@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.32.1 (2026-12-24)
+
+- The strip behind the phone's clock matches the mode the player picked. iPhones read its color once, while the page opens, and it was always the game's starting color. A small script at the top of `index.html` (written by the new `tools/bar.js`, which `tools/stamp.sh` runs) now sets it first. From the Home Screen, the game opens itself again after a switch of mode, because the strip does not follow otherwise.
+- One new check in `tests/run.js` (71 in all).
+
 ## 1.32.0 (2026-12-24)
 
 - `wild` on a place: one spot on every board is kept for a critter of that `group` who lives there, whatever its tier (extra rare ones too). They take turns in a new order each time around. The spot comes from the favorites.

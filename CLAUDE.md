@@ -14,8 +14,8 @@ Read `ARCHITECTURE.md` for the code map, `README.md` for usage, `ROADMAP.md` for
 ## Repos
 
 - `andyshearsphd/doku-engine`: this repo. Versioned by the `VERSION` file, `CHANGELOG.md` and commit messages (no git tags), like Kombat-engine.
-- `andyshearsphd/Ruedoku`: game 1, a cat puzzle gift for his partner. Live at https://andyshearsphd.github.io/Ruedoku/. Built on engine 1.32.0 (see its `engine/VERSION`), its own version in `config.js` `build` (v79 at last update). Starts in light mode. Never change its `seed` ("ruedoku-2026") or `title` ("Ruedoku").
-- `andyshearsphd/Boobadoku`: game 2, a puzzle game for Andy's other partner. Built on engine 1.32.0 (v55). Starts in dark mode. 65 critters, duo hosts Cunty and Tiddies, Gene as a frequent guest. Personal text stays in that repo, never here. Its `seed` ("boobadoku-2026") and `title` ("Boobadoku") must never change once it is gifted.
+- `andyshearsphd/Ruedoku`: game 1, a cat puzzle gift for his partner. Live at https://andyshearsphd.github.io/Ruedoku/. Built on engine 1.32.1 (see its `engine/VERSION`), its own version in `config.js` `build` (v80 at last update). Starts in light mode. Never change its `seed` ("ruedoku-2026") or `title` ("Ruedoku").
+- `andyshearsphd/Boobadoku`: game 2, a puzzle game for Andy's other partner. Built on engine 1.32.1 (v56). Starts in dark mode. 65 critters, duo hosts Cunty and Tiddies, Gene as a frequent guest. Personal text stays in that repo, never here. Its `seed` ("boobadoku-2026") and `title` ("Boobadoku") must never change once it is gifted.
 
 ## Workflow
 
@@ -31,5 +31,5 @@ Read `ARCHITECTURE.md` for the code map, `README.md` for usage, `ROADMAP.md` for
 - Never run `tests/make-lock.js` to make a failing puzzle check pass: a failure means players' levels changed. Run it only to add a new game.
 - Andy often has several chats open. Fetch all three repos before starting and again right before pushing.
 - Games reload themselves when `build` changes on the server. Never tell anyone to delete and re-add the Home Screen shortcut: it can erase their progress.
-- After changing a game's `build`, run `sh tools/stamp.sh ../Game`.
+- After changing a game's `build`, run `sh tools/stamp.sh ../Game`. It also writes the color of the strip behind the phone's clock into `index.html`, so run it after changing theme colors too.
 - Every push to a game needs a new `build`, even for art or words only: phones look at that number to know there is something new. If another chat already used the number, take the next one.

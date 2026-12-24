@@ -87,8 +87,8 @@ The table shows the engine version each game actually has in its `engine/VERSION
 
 | Game | Repo | Engine version |
 | --- | --- | --- |
-| Ruedoku | [andyshearsphd/Ruedoku](https://github.com/andyshearsphd/Ruedoku) | 1.32.0 |
-| Boobadoku | [andyshearsphd/Boobadoku](https://github.com/andyshearsphd/Boobadoku) | 1.32.0 |
+| Ruedoku | [andyshearsphd/Ruedoku](https://github.com/andyshearsphd/Ruedoku) | 1.32.1 |
+| Boobadoku | [andyshearsphd/Boobadoku](https://github.com/andyshearsphd/Boobadoku) | 1.32.1 |
 
 ## Layout
 
@@ -108,7 +108,7 @@ CLAUDE.md         read-first notes for working on the engine
 CHANGELOG.md      release notes
 ROADMAP.md        longer term upgrade ideas, not started
 VERSION           the current engine version
-tools/            new-game.sh, sync.sh, stamp.sh, check-game.js (finds typos in a game's files)
+tools/            new-game.sh, sync.sh, stamp.sh, bar.js (the color behind the phone's clock), check-game.js (finds typos in a game's files)
 tests/run.js      the test command: plays a game and says pass or fail
 tests/puzzles.lock.json  fingerprints of the shipped games' puzzles
 tests/make-lock.js, puzzle-list.js  make and read that lock
