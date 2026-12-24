@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.30.0 (2026-12-23)
+
+- A new tier, `ultra`, for critters who should hardly ever turn up. They have no slot of their own: they join the rare ones on every Nth big board of each place (`casting.ultra`: `size`, `every`, and `places` for a place with its own size).
+- One new check in `tests/run.js` (67 in all).
+
 ## 1.29.0 (2026-12-23)
 
 - Regions that touch get colors that are easy to tell apart, in every game. The board picks from the palette so that look-alikes are kept away from each other, also for people who mix up red and green or blue and purple. A board always gets the same colors, in light and in dark mode. The puzzles do not change.

@@ -33,7 +33,9 @@ var DEFAULTS = {
   ],
   photoShape: 'rounded',
   critterOrder: 'fixed', showVersion: false,
-  casting: { enabled: false, mix: {}, placeChance: 1, winChance: 0.15 },
+  /* ultra: critters with tier "ultra" join the rare ones only on every Nth board of this size or larger, counted in each place. They
+     have no slot of their own. places gives a place its own size: { size: 10, every: 2, places: { oh: 9 } } */
+  casting: { enabled: false, mix: {}, placeChance: 1, winChance: 0.15, ultra: { size: 10, every: 2, places: {} } },
   places: [],
   sceneLabels: {},   /* scene id: a few words, shown faintly over that background */
   gag: { enabled: false, name: '', art: '', places: [], chance: 0.35, lines: [] },
@@ -397,13 +399,19 @@ function castDeal(kind, id, n) {
       .forEach(function (k) { if (out.length < n && out.indexOf(k) < 0) out.push(k); });
     return mix(out);
   }
-  C.cats.forEach(function (c, k) { if (c.tier !== 'party') if (!pid || !c.places || c.places.indexOf(pid) >= 0) here.push(k); });
+  /* is this one of the boards where the extra rare ones may turn up, and how many boards of the same sort came before it */
+  var U = C.casting.ultra, big = (U.places || {})[pid] || U.size, turn = 0, open, sort = { true: 0, false: 0 }, step = Math.max(1, PLACES.length), ultras = C.cats.some(function (c) { return c.tier === 'ultra'; });
+  function deal(size) { var yes = size >= big && ++turn % U.every === 0; return ultras && yes; }
+  if (kind === 'level') { for (j = id % step; j < id; j += step) { var sz = levelCfg(j).size; sort[deal(sz)] += mixFor(sz)[2] || 0; } open = deal(n); }
+  else { var nth = Math.floor(dayNumber(id) / step); open = ultras && n >= big && nth % U.every === U.every - 1; sort[open] = open ? Math.floor(nth / U.every) : nth - Math.floor(nth / U.every); }
+  C.cats.forEach(function (c, k) { if (c.tier !== 'party' && (c.tier !== 'ultra' || open)) if (!pid || !c.places || c.places.indexOf(pid) >= 0) here.push(k); });
   here.forEach(function (k) { if (C.cats[k].tier === 'always' && out.length < n) out.push(k); });
   TIERS.forEach(function (tier, t) {
-    var deck = seededShuffle(here.filter(function (k) { return C.cats[k].tier === tier; }), 'deck|' + pid + '|' + tier);
+    var deck = seededShuffle(here.filter(function (k) { var x = C.cats[k].tier; return x === tier || (x === 'ultra' && tier === 'rare'); }), 'deck|' + pid + '|' + tier);
     if (!deck.length) return;
-    var want = mixFor(n)[t] || 0, before = 0, step = Math.max(1, PLACES.length);
-    if (kind === 'level') for (j = id % step; j < id; j += step) before += mixFor(levelCfg(j).size)[t] || 0;
+    var want = mixFor(n)[t] || 0, before = 0;
+    if (tier === 'rare' && ultras) before = kind === 'level' ? sort[open] : sort[open] * want;
+    else if (kind === 'level') for (j = id % step; j < id; j += step) before += mixFor(levelCfg(j).size)[t] || 0;
     else before = Math.floor(dayNumber(id) / step) * want;
     for (i = 0; i < want && i < deck.length && out.length < n; i++) out.push(deck[(before + i) % deck.length]);
   });
@@ -471,7 +479,7 @@ function starterSay(i) {
    if there is neither, the hosts have it. */
 function silentWin() {
   var left = Object.keys(G.owed || {}).map(catByKey).filter(Boolean), pick = [];
-  ['party', 'rare', 'good'].forEach(function (tier) { if (!pick.length) pick = left.filter(function (c) { return c.tier === tier; }); });
+  ['party', 'ultra', 'rare', 'good'].forEach(function (tier) { if (!pick.length) pick = left.filter(function (c) { return c.tier === tier; }); });
   if (!pick.length) return null;
   var c = pick[Math.floor(Math.random() * pick.length)], w = c.winLines || [], sp = critterSpeaker(c), k = Math.floor(Math.random() * (w.length + 1));
   if (w[k]) sp.t = w[k];

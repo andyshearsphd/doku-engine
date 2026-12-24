@@ -334,6 +334,17 @@ check('settings in config.js: autoMarks, hints and finale.every are followed', a
 
 const SPEAK = (tier) => ';CONFIG.casting=Object.assign({},CONFIG.casting,{enabled:true,everyoneSpeaks:true,placeChance:0,winChance:1,mix:{}});CONFIG.cameos=[];CONFIG.cats=[1,2,3,4,5,6,7,8,9,10,11,12].map(function(i){return{name:"G"+i,art:"g"+i,tier:' + tier + ',lines:["guest "+i]}});CONFIG.rules.lives=0;';
 const winText = (g) => g.page.evaluate(() => [...document.querySelectorAll('#winSheet .bubble')].map((x) => x.textContent.replace(/\u00a0/g, ' ')));
+check('casting: the extra rare ones only join on every other big board of a place', async () => {
+  /* place a has size 5 on every level, place b has 4, but counts 4 as big */
+  const run = async (ultra) => {
+    const g = await open({ extra: ';CONFIG.takeover={enabled:false};CONFIG.parties=[];CONFIG.milestones=[];CONFIG.finale={every:0};CONFIG.places=[{id:"a",name:"A",scenes:[]},{id:"b",name:"B",scenes:[]}];CONFIG.casting={enabled:true,mix:{4:[3,0,1],5:[4,0,1]},ultra:' + JSON.stringify(ultra) + '};CONFIG.cats=["f1","f2","f3","f4"].map(function(n){return{name:n,art:n,color:"#fff",tier:"fave"}}).concat([{name:"r",art:"r",color:"#fff",tier:"rare"},{name:"u",art:"u",color:"#fff",tier:"ultra"}]);Object.defineProperty(window,"CRITTERS",{value:{art:{}},writable:false});CONFIG.cats.forEach(function(c){CRITTERS.art[c.art]=function(){return "<svg data-a=\\""+c.name+"\\"></svg>"}});CONFIG.album={enabled:true};CONFIG.levels=[];for(var i=0;i<16;i++)CONFIG.levels.push({size:i%2?4:5,maxTier:2});', save: saveOf({ done: rounds(16) }) });
+    const at = []; await g.openLevels();
+    for (let i = 0; i < 16; i++) { await g.level(i); for (const k of g.right.slice(0, -1)) await g.clicks([k, k]); await wait(30); const on = await g.page.evaluate(() => [...document.querySelectorAll('#board [data-a]')].map((e) => e.dataset.a)); ok(on.filter((x) => x === 'u' || x === 'r').length <= 1, 'more than one rare one'); if (on.includes('u')) at.push(i + 1); else if (on.length && !on.includes('r')) at.push('?' + (i + 1)); await press(g, '#gameBack'); }
+    eq(g.errs, [], 'script errors'); await g.ctx.close(); return at.filter((x) => typeof x === 'number');
+  };
+  const one = await run({ size: 5, every: 2 }), two = await run({ size: 5, every: 2, places: { b: 4 } }), none = await run({ size: 6, every: 2 });
+  ok(one.length && one.every((l) => [3, 7, 11, 15].includes(l)), 'place a only: levels ' + one); ok(two.some((l) => l % 2 === 0) && two.every((l) => [3, 7, 11, 15, 4, 8, 12, 16].includes(l)), 'both places: levels ' + two); eq(none, [], 'no board is big enough');
+});
 check('casting: a quiet guest takes the next miss', async () => {
   const g = await open({ extra: SPEAK('"good"') }); await g.openLevels(); await g.level(0);
   await g.clicks([g.right[0], g.right[0]]); await wait(60); ok((await g.text('#hostSay')).indexOf('guest ') !== 0, 'a quiet guest spoke anyway');
