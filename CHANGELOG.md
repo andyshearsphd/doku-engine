@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.33.0 (2026-12-25)
+
+New, off unless a game turns it on.
+
+- `fetch`: a throwing minigame offered after one won level in every N levels, with its own prize. The game draws the hall, the toy and the mouth in `critters.js` (`CRITTERS.fetch`). Test hash `#fetch` looks at it and gives nothing.
+
 ## 1.32.1 (2026-12-24)
 
 - The strip behind the phone's clock matches the mode the player picked. iPhones read its color once, while the page opens, and it was always the game's starting color. A small script at the top of `index.html` (written by the new `tools/bar.js`, which `tools/stamp.sh` runs) now sets it first. From the Home Screen, the game opens itself again after a switch of mode, because the strip does not follow otherwise.

@@ -28,7 +28,7 @@ async function open(o = {}) {
   const add = (file, code) => ctx.route((u) => u.pathname.endsWith('/' + file), async (r) => { try { const res = await r.fetch(); await r.fulfill({ response: res, body: (await res.text()) + '\n' + code }); } catch (e) { /* the page closed meanwhile */ } });
   // remember every puzzle the page makes, so a check can know the answer of the one on screen
   await add('engine.js', ';(function(){var g=Engine.generate;window.__puz=[];Engine.generate=function(n,o){if(window.__break)throw new Error("made to fail");var p=g(n,o);window.__puz.push(p);return p}})();');
-  await add('config.js', (o.events ? '' : ';CONFIG.notes=[];CONFIG.takeover={enabled:false};CONFIG.chase={enabled:false};') + (o.extra || ''));
+  await add('config.js', (o.events ? '' : ';CONFIG.notes=[];CONFIG.takeover={enabled:false};CONFIG.chase={enabled:false};CONFIG.fetch={every:0};') + (o.extra || ''));
   if (o.after) await add('critters.js', o.after);
   if (o.save !== undefined) await ctx.addInitScript(([k, v]) => { if (!sessionStorage.getItem('seeded')) { sessionStorage.setItem('seeded', '1'); localStorage.setItem(k, v); } }, [SKEY, o.save]);
   if (o.init) await ctx.addInitScript(o.init);
@@ -511,6 +511,23 @@ check('show: the roast, the letter and the credits come before the milestone scr
   await press(g, '#showSkip'); eq([await popup(g), (await g.view()).screen, (await g.save()).opened], ['', 'finale', { 1: 1 }], 'then the milestone screen'); await press(g, '#finaleBack'); await wait(300); eq((await g.view()).title, 'Level 2', 'play on');
   await press(g, '#gameBack'); await press(g, '#levelsBack'); await press(g, '#btnAlbumHome'); eq(await g.text('#btnShow'), 'Again', 'the replay button'); await press(g, '#btnShow'); await press(g, '#showSkip'); await press(g, '#noteOk'); await press(g, '#showSkip'); eq([await popup(g), (await g.view()).screen], ['', 'album'], 'after the replay'); eq(g.errs.filter((e) => !/x\.webp|404/.test(e)), [], 'script errors');
 });
+check('fetch: after the picked level the fetcher asks, the throws win the prize once, and leaving keeps it waiting', async () => {
+  const extra = ';CONFIG.fetch={every:2,art:"z",goal:1,gift:{hints:2,rescues:1},ask:"go",button:"ok",note:"n",prize:"Got",done:"Yay",later:"Later",hash:"fetch",title:"F",lines:{}};CONFIG.chase={enabled:false};CONFIG.parade={every:0};CONFIG.rescue={every:0};CONFIG.levels=[{size:4,maxTier:2},{size:4,maxTier:2},{size:4,maxTier:2},{size:4,maxTier:2}];';
+  const g = await open({ events: true, extra: extra + 'CONFIG.notes=[];CONFIG.takeover={enabled:false};' });
+  try {
+    await g.openLevels(); await g.level(0);
+    /* with blocks of 2 the picked level is one of the first block's two, so the second win always asks */
+    for (let i = 0; i < 2; i++) { await winNow(g); await press(g, '#winNext'); if (await popup(g) === 'ovNote') break; }
+    eq(await popup(g), 'ovNote', 'the ask'); await press(g, '#noteOk'); eq(await popup(g), 'ovFetch', 'the game');
+    const before = await g.save();
+    const r = await g.page.locator('#fToy').boundingBox(), x = r.x + r.width / 2, y = r.y + r.height / 2;
+    await g.page.mouse.move(x, y); await g.page.mouse.down(); await g.page.mouse.move(x, y - 300, { steps: 5 }); await g.page.mouse.up();
+    await g.page.waitForFunction(() => document.querySelector('#fLeave').textContent === 'Yay', null, { timeout: 8000 });
+    const after = await g.save(); eq(after.pile - before.pile, 2, 'hints'); eq(after.rescues - before.rescues, 1, 'rescues'); eq(Object.keys(after.fetched), ['0'], 'marked');
+    eq(g.errs, [], 'page errors');
+  } finally { await g.ctx.close(); }
+});
+
 check('chase: enough taps is a catch and a gift, too few is not, and then the next level', async () => {
   const extra = ';CONFIG.chase={enabled:true,name:"Z",art:"z",chance:1,catches:2,tries:3,fake:.5,title:"Out",text:"x",caught:"c",escaped:"e",gift:{hints:1}};CONFIG.parade={every:0};CONFIG.levels=[{size:4,maxTier:2},{size:4,maxTier:2}];';
   for (const good of [true, false]) {

@@ -90,6 +90,10 @@ var DEFAULTS = {
   parade: { every: 0, title: '{n} in a row!', text: 'We threw you a parade!', lead: '', extra: [], last: '', button: 'Take a bow', hash: 'parade' },
   /* rescue: a present after every N levels (0 = off). When the lives run out, a saved rescue gives one back and the round goes on.
      from: who hands it over, taken in turn [{name, art, line}]. used: what they say when it saves the day. */
+  /* fetch: a throwing minigame, offered after one won level in every N levels (0 = off). The drawings are in critters.js:
+     CRITTERS.fetch = { hall, toy, mouth } (SVG inside a 100x100 box). art is who does the fetching. The prize is given once per N levels. */
+  fetch: { every: 0, hash: 'fetch', art: '', asker: '', name: '', title: 'Fetch!', ask: 'Fetch?', button: 'OK', goal: 5, gift: { hints: 2, rescues: 1 },
+    note: 'Flick the toy to throw it.', prize: 'You got', done: 'Yay!', later: 'Later', lines: { start: [], throw: [], fetch: [], back: [], done: [], short: [] } },
   rescue: { every: 0, icon: '\uD83D\uDEDF', label: 'Rescue', title: 'You got a rescue!', button: 'Thanks', from: [], used: [], hash: 'rescue' },
   /* parties: every N levels, a level with its own cast and nobody else: critters with tier "party" and this party's id.
      { id, every, size, place, title, hash, say: {name, art, line} } */
@@ -1417,7 +1421,7 @@ function stars() { return Math.max(1, 3 - (G.mistakes > 0 ? 1 : 0) - (G.hintsUse
 function win() {
   pauseTimer(); G.over = true;
   var t = Math.round(elapsed()), st = stars(), msg = '', img = '', isLast = false, nextLabel = '';
-  streakWon = 0; rescueWon = paradeWon = chaseWon = false;
+  streakWon = 0; rescueWon = paradeWon = chaseWon = false; fetchWon = -1;
   if (G.preview) { isLast = !!finaleDef(G.id + 1); nextLabel = isLast ? C.finale.buttonLabel : 'OK'; }
   else {
   if (st === 3) S.pile++;
@@ -1426,6 +1430,7 @@ function win() {
   if (G.kind === 'level') {
     var lv = levelCfg(G.id); msg = lv.message; img = lv.image;
     var prev = S.done[G.id];
+    fetchWon = fetchDue(G.id);
     if (!prev || st > prev.stars || (st === prev.stars && t < prev.t)) S.done[G.id] = { t: t, stars: Math.max(st, prev ? prev.stars : 0) };
     if (!prev && C.rescue.every > 0 && (G.id + 1) % C.rescue.every === 0) { rescueWon = true; S.rescues++; }
     isLast = !!finaleDef(G.id + 1) && !(S.opened || {})[G.id + 1];   /* a present is only a present once */
@@ -1526,8 +1531,117 @@ function confetti(inFinale, count, pieces) {
   }
 }
 
+/* ================= fetch (optional: config fetch) ================= */
+/* one level in each block of N is picked for it, never near the block's end where the milestones are. Once that level is
+   passed, a won level brings the fetcher in until the game has been finished. */
+function fetchDue(i) {
+  var f = C.fetch; if (!(f.every > 0)) return -1;
+  var b = Math.floor(i / f.every), at = b * f.every + Math.floor(f.every * (.1 + .8 * Engine.rng(Engine.hashString(C.seed + '|fetch|' + b))()));
+  return i >= at && !(S.fetched || {})[b] ? b : -1;
+}
+/* block -1 is a look with the test hash: it gives nothing */
+function fetchAsk(block, after) {
+  var f = C.fetch;
+  openNote({ title: f.title, art: f.asker || f.art, name: f.name, text: f.ask, button: f.button }, 0, null, null, function () { openFetch(block, after); });
+  meow(f.art);
+}
+function openFetch(block, after) {
+  var f = C.fetch, A = CR.fetch || {}, ov = $('#ovFetch'), goal = Math.max(1, f.goal);
+  var box = function (inner) { return '<svg viewBox="0 0 100 100" style="overflow:visible" aria-hidden="true">' + (inner || '') + '</svg>'; };
+  ov.innerHTML = '<div class="ftop"><span>' + esc(f.title) + '</span><span id="fScore"></span></div><div id="fHall">' +
+    '<svg class="bg" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">' + (A.hall || '') + '</svg>' +
+    '<div id="fSay"></div><div class="fthing" id="fDog"></div><div class="fthing" id="fToy"></div></div>' +
+    '<p id="fNote"></p><button class="btn alt" id="fLeave"></button>';
+  var hall = $('#fHall'), dog = $('#fDog'), toy = $('#fToy'), alive = true;
+  dog.innerHTML = art(f.art, true); toy.innerHTML = box(A.toy);
+  if (A.mouth && dog.firstChild) dog.firstChild.insertAdjacentHTML('beforeend', '<g class="fmouth" style="display:none">' + A.mouth + '</g>');
+  var mouth = dog.querySelector('.fmouth'), SIT = { z: .28, x: -.55 };
+  var o = { z: SIT.z, x: SIT.x }, b = { z: 0, x: 0 }, busy = false, drag = null, score = 0;
+  function say(k) { var a = (f.lines || {})[k] || []; if (a.length) $('#fSay').textContent = a[Math.floor(Math.random() * a.length)]; }
+  function hold(on) { if (mouth) { mouth.style.display = on ? '' : 'none'; toy.classList.toggle('hidden', on); } }
+  /* z: 0 is at your feet, 1 is the far end. x: -1 left, 1 right. lift raises it off the floor. */
+  function place(el, z, x, lift, rot) {
+    var w = hall.clientWidth, h = hall.clientHeight, n = el.offsetWidth;
+    el.style.left = (w / 2 + x * w * .34 * (1 - .55 * z) - n / 2) + 'px'; el.style.top = (h * (.97 - .47 * z) - n - (lift || 0)) + 'px';
+    el.style.transform = 'scale(' + (1 - .68 * z) + ') rotate(' + (rot || 0) + 'deg)';
+  }
+  function tween(ms, step, then) {
+    var t0 = null;
+    requestAnimationFrame(function tick(t) {
+      if (!alive) return;
+      if (t0 === null) t0 = t;
+      var k = Math.min(1, (t - t0) / ms); step(k);
+      if (k < 1) requestAnimationFrame(tick); else if (then) then();
+    });
+  }
+  function draw() { place(dog, o.z, o.x); place(toy, b.z, b.x); }
+  function hud() { $('#fScore').textContent = score + ' / ' + goal; }
+  function run(to, ms, then) {
+    var from = { z: o.z, x: o.x };
+    tween(ms, function (k) {
+      o.z = from.z + (to.z - from.z) * k; o.x = from.x + (to.x - from.x) * k;
+      place(dog, o.z, o.x, Math.abs(Math.sin(k * Math.PI * 6)) * 18 * (1 - .68 * o.z), Math.sin(k * Math.PI * 12) * 6);
+    }, then);
+  }
+  function leave() {
+    alive = false; window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up);
+    closeOv('ovFetch'); ov.innerHTML = ''; if (after) after(); else applyUpdate();
+  }
+  function win() {
+    var parts = [], g = f.gift || {};
+    busy = true; say('done');
+    if (g.hints) parts.push('+' + g.hints + ' hint' + (g.hints > 1 ? 's' : '') + ' ' + C.icons.hint);
+    if (g.rescues) parts.push('+' + g.rescues + ' rescue' + (g.rescues > 1 ? 's' : '') + ' ' + C.rescue.icon);
+    if (block >= 0) { S.fetched = S.fetched || {}; if (!S.fetched[block]) { S.fetched[block] = 1; giveGift(g); persist(); backup(); if (G && $('#hintBadge')) updateHintBadge(); } }
+    $('#fNote').textContent = parts.length ? f.prize + ' ' + parts.join(' and ') + '!' : '';
+    $('#fLeave').textContent = f.done; $('#fLeave').classList.remove('alt'); sfx.win(); confetti('fetch', 0);
+  }
+  function toss(power, side) {
+    busy = true; say('throw'); $('#fNote').textContent = '';
+    var z = .25 + .7 * power, x = Math.max(-1, Math.min(1, side)) * .8, from = { z: b.z, x: b.x, lift: b.lift || 0 };
+    tween(750, function (k) {
+      b.z = from.z + (z - from.z) * k; b.x = from.x + (x - from.x) * k;
+      place(toy, b.z, b.x, from.lift * (1 - k) + Math.sin(k * Math.PI) * hall.clientHeight * .28, k * 720);
+    }, function () {
+      b = { z: z, x: x };
+      run(b, 500 + 700 * z, function () {
+        say('fetch'); hold(true);
+        run({ z: .06, x: -.2 }, 600 + 800 * z, function () {
+          hold(false); score++; hud(); meow(f.art); b = { z: 0, x: 0 }; draw(); busy = false;
+          if (score >= goal) win(); else say('back'); run(SIT, 500);
+        });
+      });
+    });
+  }
+  toy.addEventListener('pointerdown', function (e) {
+    if (busy) return;
+    e.preventDefault(); actx(); try { toy.setPointerCapture(e.pointerId); } catch (err) { }
+    drag = [{ x: e.clientX, y: e.clientY, t: performance.now() }];
+  });
+  function move(e) {
+    if (!drag) return;
+    drag.push({ x: e.clientX, y: e.clientY, t: performance.now() }); if (drag.length > 30) drag.splice(1, 1);
+    var r = hall.getBoundingClientRect(), n = toy.offsetWidth;
+    toy.style.left = (e.clientX - r.left - n / 2) + 'px'; toy.style.top = (e.clientY - r.top - n / 2) + 'px'; toy.style.transform = 'scale(1)';
+  }
+  function up(e) {
+    if (!drag) return;
+    var first = drag[0], now = performance.now(), recent = drag.filter(function (p) { return now - p.t < 160; })[0] || drag[drag.length - 1];
+    drag = null;
+    var r = hall.getBoundingClientRect(), rise = first.y - e.clientY, speed = Math.max(0, (recent.y - e.clientY) / Math.max(40, now - recent.t));
+    if (e.type === 'pointercancel' || rise < r.height * .08) { b = { z: 0, x: 0 }; draw(); say('short'); return; }
+    var power = Math.max(0, Math.min(1, rise / (r.height * .7) * .5 + speed / 2.2 * .5)), x = (e.clientX - r.left) / r.width * 2 - 1;
+    b = { z: 0, x: x / .68, lift: Math.max(0, r.height * .97 - (e.clientY - r.top) - toy.offsetWidth / 2) };
+    toss(power, x + (e.clientX - first.x) / r.width);
+  }
+  window.addEventListener('pointermove', move); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
+  $('#fLeave').textContent = f.later; $('#fLeave').onclick = leave;
+  $('#fNote').textContent = f.note;
+  openOv('ovFetch'); hud(); draw(); say('start');
+}
+
 /* ================= special events: notes, streaks, the parade, the takeover ================= */
-var noteOpen = null, streakWon = 0, rescueWon = false, paradeWon = false, chaseWon = false;
+var noteOpen = null, streakWon = 0, rescueWon = false, paradeWon = false, chaseWon = false, fetchWon = -1;
 function streakGift(n) { var g = C.streak.gifts || []; return g.length ? g[(n / C.streak.every - 1) % g.length] : null; }
 function giveGift(g) { if (!g) return; S.pile += g.hints || 0; S.rescues = (S.rescues || 0) + (g.rescues || 0); }
 function giftHtml(g) {
@@ -1540,6 +1654,7 @@ function celebrate(all, next) {
   if (paradeWon) { paradeWon = false; openParade(S.hot, function () { celebrate(all, next); }); return; }
   if (chaseWon) { chaseWon = false; openChase(function () { celebrate(all, next); }); return; }
   if (all && S.albumDue) { albumEnd(function () { celebrate(all, next); }); return; }
+  if (all && fetchWon >= 0) { var fb = fetchWon; fetchWon = -1; fetchAsk(fb, function () { celebrate(all, next); }); return; }
   if (all && rescueWon) { rescueWon = false; rescueNote(function () { celebrate(all, next); }); return; }
   if (all && streakWon) { var n = streakWon; streakWon = 0; openNote(C.streak, n, null, streakGift(n), function () { celebrate(all, next); }); sfx.win(); return; }
   next();
@@ -1952,7 +2067,7 @@ function renderSettings() {
   };
   $('#tgReset').onclick = function () {
     if (!resetArmed) { resetArmed = true; renderSettings(); return; }
-    S.done = {}; S.daily = {}; S.cur = S.curDay = null; S.hot = S.pile = S.rescues = 0; delete S.said; delete S.seen; delete S.met; delete S.opened; G = null; persist(); backup();
+    S.done = {}; S.daily = {}; S.cur = S.curDay = null; S.hot = S.pile = S.rescues = 0; delete S.said; delete S.seen; delete S.met; delete S.opened; delete S.fetched; G = null; persist(); backup();
     closeOv('ovSettings'); show('home');
   };
   $('#setOk').onclick = function () {
@@ -2094,6 +2209,7 @@ if (FORCE) {
   else if (C.album.parade && FORCE === String(C.album.parade.hash).toLowerCase()) { FORCE = ''; openGrand(); }
   else if (C.chase.enabled && FORCE === String(C.chase.hash).toLowerCase()) { FORCE = ''; openChase(); }
   else if (C.rescue.every > 0 && FORCE === String(C.rescue.hash).toLowerCase()) { FORCE = ''; rescueNote(); }
+  else if (C.fetch.every > 0 && FORCE === String(C.fetch.hash).toLowerCase()) { FORCE = ''; fetchAsk(-1); }
 }
 show('home'); paintTurn();
 /* ask the phone not to clear the save when it is short on space */
