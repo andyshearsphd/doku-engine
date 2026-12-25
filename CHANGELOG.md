@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.33.2 (2026-12-25)
+
+- Fetch: a thrown toy flies over the dog, then draws under it once it lands.
+
 ## 1.33.1 (2026-12-25)
 
 - Fetch: a thrown toy draws under the dog until it is picked up.
