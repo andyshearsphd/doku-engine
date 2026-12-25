@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.33.1 (2026-12-25)
+
+- Fetch: a thrown toy draws under the dog until it is picked up.
+
 ## 1.33.0 (2026-12-25)
 
 New, off unless a game turns it on.

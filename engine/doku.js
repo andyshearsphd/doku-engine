@@ -1597,7 +1597,7 @@ function openFetch(block, after) {
     $('#fLeave').textContent = f.done; $('#fLeave').classList.remove('alt'); sfx.win(); confetti('fetch', 0);
   }
   function toss(power, side) {
-    busy = true; say('throw'); $('#fNote').textContent = '';
+    busy = true; say('throw'); toy.style.zIndex = 1; /* under the dog while it is down the hall */ $('#fNote').textContent = '';
     var z = .25 + .7 * power, x = Math.max(-1, Math.min(1, side)) * .8, from = { z: b.z, x: b.x, lift: b.lift || 0 };
     tween(750, function (k) {
       b.z = from.z + (z - from.z) * k; b.x = from.x + (x - from.x) * k;
@@ -1607,7 +1607,7 @@ function openFetch(block, after) {
       run(b, 500 + 700 * z, function () {
         say('fetch'); hold(true);
         run({ z: .06, x: -.2 }, 600 + 800 * z, function () {
-          hold(false); score++; hud(); meow(f.art); b = { z: 0, x: 0 }; draw(); busy = false;
+          hold(false); toy.style.zIndex = ''; score++; hud(); meow(f.art); b = { z: 0, x: 0 }; draw(); busy = false;
           if (score >= goal) win(); else say('back'); run(SIT, 500);
         });
       });
