@@ -44,6 +44,7 @@ The repo root is itself a working demo game, so you can also just open `index.ht
 - **Name:** title, subtitle, saved progress name (`seed` plus `title`).
 - **Optional features, all driven by config:**
   - `casting` with `cats[].tier`: a fresh mix of critters per puzzle, by how much you like them (`ultra` ones only turn up on some of the big boards)
+  - `minis`: the game's own mini games, in turn every N levels. Put them in `minis.js` (`MINIS[id](el, kit, done)`) and load it in `index.html` before the engine
   - `places`: puzzles rotate through places, each with its own critters and background scenes. One with `levels` only turns up on those, and `rareEvery` thins out its rare ones, and `wild` keeps one spot on every board for anyone of a `group`
   - `cats[].lines`: board critters speak when placed; `winLines` for their win screen; `gag`: a wrong guess interloper
   - `cameos`: a chance after a round that another critter takes the speech bubble
@@ -88,7 +89,7 @@ The table shows the engine version each game actually has in its `engine/VERSION
 | Game | Repo | Engine version |
 | --- | --- | --- |
 | Ruedoku | [andyshearsphd/Ruedoku](https://github.com/andyshearsphd/Ruedoku) | 1.33.2 |
-| Boobadoku | [andyshearsphd/Boobadoku](https://github.com/andyshearsphd/Boobadoku) | 1.32.1 |
+| Boobadoku | [andyshearsphd/Boobadoku](https://github.com/andyshearsphd/Boobadoku) | 1.34.0 |
 
 ## Layout
 
@@ -140,4 +141,4 @@ To look for typos only, without a browser: `node tools/check-game.js ../my-game`
 
 ## Test hashes
 
-Open a page with `#name` on the end to force a rare event once per page load: a cameo's `hash`, the rare critter's `hash`, a finale or milestone `hash` to preview that screen, or the `hash` of a note, the streak, the parade or the takeover. `#sounddebug` shows an on-screen audio readout (Sound setting, audio state, session, sounds played, last error).
+Open a page with `#name` on the end to force a rare event once per page load: a cameo's `hash`, the rare critter's `hash`, a finale or milestone `hash` to preview that screen, or the `hash` of a note, the streak, the parade, a mini game or the takeover. `#sounddebug` shows an on-screen audio readout (Sound setting, audio state, session, sounds played, last error).

@@ -478,3 +478,13 @@ html.dark #ovChase .yard { background: linear-gradient(180deg, #0b1230, #2a3870 
 #fSay:empty { display: none; }
 #fNote { font-size: 16px; font-weight: 700; text-align: center; min-height: 2.6em; display: flex; align-items: center; justify-content: center; margin: 4px 0; }
 #fLeave { align-self: center; }
+/* mini games: a stage the size of the phone, always at night. The game's minis.js brings its own style. */
+#ovMini, html.dark #ovMini { z-index: 30; background: #21162e; color: #fff6fb; padding: var(--sat) 0 var(--sab); }
+#ovMini .ministage { position: relative; width: 100%; max-width: 480px; height: 100%; }
+.miniend { display: flex; flex-direction: column; align-items: center; gap: 12px; width: 100%; max-width: 400px; max-height: 100%; overflow: auto; padding: 16px 20px; text-align: center; }
+.miniend .face { width: 140px; } .miniend .face svg { width: 100%; display: block; overflow: visible; }
+.miniend h2 { margin: 0; font-size: 32px; line-height: 1.05; color: #fff; }
+.ministars { display: flex; gap: 6px; } .ministars svg { width: 46px; display: block; }
+.miniend .says { margin: 0; font-size: 18px; font-style: italic; background: #352546; border: 3px solid #6d5191; border-radius: 20px; padding: 10px 16px; }
+.miniend ul { list-style: none; margin: 0; padding: 0; color: #dccbe9; font-size: 15px; line-height: 1.45; }
+.miniend .row { display: flex; gap: 10px; width: 100%; } .miniend .row .btn { flex: 1; margin: 0; }

@@ -90,6 +90,11 @@ var DEFAULTS = {
   parade: { every: 0, title: '{n} in a row!', text: 'We threw you a parade!', lead: '', extra: [], last: '', button: 'Take a bow', hash: 'parade' },
   /* rescue: a present after every N levels (0 = off). When the lives run out, a saved rescue gives one back and the round goes on.
      from: who hands it over, taken in turn [{name, art, line}]. used: what they say when it saves the day. */
+  /* minis (optional): a game's own mini games. Each is a function in the game's minis.js: MINIS[id](el, kit, done) draws itself into
+     el and calls done({ head, stars, line, who, facts }) at the end, or done(null) when the player leaves. They take turns: one is
+     offered the first time level N, 2N, 3N... is won. The gift is given once per mini game, for two stars or better. Once offered,
+     the album page has a button to play it again. list: [{ id, hash, title, name, art, ask, button, replay, gift }] */
+  minis: { every: 0, again: 'Play again', done: 'Done', short: 'Two stars would earn a prize', list: [] },
   /* fetch: a throwing minigame, offered after one won level in every N levels (0 = off). The drawings are in critters.js:
      CRITTERS.fetch = { hall, toy, mouth } (SVG inside a 100x100 box). art is who does the fetching. The prize is given once per N levels. */
   fetch: { every: 0, hash: 'fetch', art: '', asker: '', name: '', title: 'Fetch!', ask: 'Fetch?', button: 'OK', goal: 5, gift: { hints: 2, rescues: 1 },
@@ -283,7 +288,7 @@ function cleanSave(o) {
   out.cur = isObj(c) && Array.isArray(c.cells) && c.kind === 'level' && num(c.idx, -1) >= 0 ? c : null;
   if (o.mode !== 'light' && o.mode !== 'dark') delete out.mode;
   if (!isObj(o.said)) delete out.said;
-  if (!isObj(o.seen)) delete out.seen; if (!isObj(o.met)) delete out.met; if (!isObj(o.opened)) delete out.opened;
+  if (!isObj(o.seen)) delete out.seen; if (!isObj(o.met)) delete out.met; if (!isObj(o.opened)) delete out.opened; if (!isObj(o.minis)) delete out.minis; if (typeof o.miniDue !== 'string') delete out.miniDue;
   out.hot = Math.max(0, Math.round(num(o.hot, 0))); 
   /* pile: every hint she has. Before 1.27.0 there were a bank, gifts and one free hint a round: they all go in the pile, once. */
   out.pile = Math.max(0, Math.round(typeof o.pile === 'number' ? num(o.pile, 0) : num(o.bank, 0) + num(o.gift, 0) + (isObj(o.cur) || Object.keys(out.done).length ? baseHints() : 0)));
@@ -1432,6 +1437,7 @@ function win() {
     var prev = S.done[G.id];
     fetchWon = fetchDue(G.id);
     if (!prev || st > prev.stars || (st === prev.stars && t < prev.t)) S.done[G.id] = { t: t, stars: Math.max(st, prev ? prev.stars : 0) };
+    if (!prev && miniFor(G.id + 1)) S.miniDue = miniFor(G.id + 1).id;   /* saved, so it still comes if the game is closed first */
     if (!prev && C.rescue.every > 0 && (G.id + 1) % C.rescue.every === 0) { rescueWon = true; S.rescues++; }
     isLast = !!finaleDef(G.id + 1) && !(S.opened || {})[G.id + 1];   /* a present is only a present once */
     nextLabel = isLast ? (finaleDef(G.id + 1).buttonLabel || C.finale.buttonLabel) : C.text.next;
@@ -1529,6 +1535,50 @@ function confetti(inFinale, count, pieces) {
     (inFinale === true ? $('#finale') : inFinale === 'win' ? $('#ovWin') : inFinale === 'note' ? $('#ovNote') : inFinale === 'parade' ? $('#ovParade') : document.body).appendChild(s);
     setTimeout((function (x) { return function () { x.remove(); }; })(s), 5200);
   }
+}
+
+/* ================= mini games (optional: config minis, drawn by the game's minis.js) ================= */
+function minis() { return C.minis.every > 0 && window.MINIS ? (C.minis.list || []).filter(function (m) { return typeof window.MINIS[m.id] === 'function'; }) : []; }
+function miniById(id) { return minis().filter(function (m) { return m.id === id; })[0]; }
+function miniFor(n) { var l = minis(); return l.length && n % C.minis.every === 0 ? l[(n / C.minis.every - 1) % l.length] : null; }
+/* what a mini game may use: faces, names, voices and sounds, all following the Sound setting */
+var KIT = {
+  art: art, voice: function (who) { meow(who); },
+  name: function (id) { return (C.cats.filter(function (c) { return c.art === id; })[0] || {}).name || id; },
+  sfx: {
+    tap: function () { blip(520, 760, .06, 'sine', .06); }, step: function () { blip(170, 110, .06, 'triangle', .12); },
+    good: function (k) { bell(PENTA[Math.min(k || 0, PENTA.length - 1)], 0, .15); }, bad: function () { sfx.bad(); }, win: function () { sfx.win(); },
+    ring: function () { bell(1320, 0, .12); bell(1320, .14, .1); },
+    crash: function () {
+      if (!S.sound) return; var a = actx(); if (!a) return; SND.played++;
+      var n = Math.floor(a.sampleRate * .7), b = a.createBuffer(1, n, a.sampleRate), d = b.getChannelData(0), s = a.createBufferSource(), g = a.createGain();
+      for (var i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 5);
+      s.buffer = b; g.gain.value = .22; s.connect(g); g.connect(a.destination); s.start();
+      [1800, 2400, 1500, 2900].forEach(function (f, k) { blip(f, f * .9, .16, 'triangle', .05, .1 + k * .07); });
+    }
+  }
+};
+/* look: true is a preview with the test hash, which saves and gives nothing */
+function miniAsk(m, after, look) {
+  if (!look) { S.minis = S.minis || {}; S.minis[m.id] = S.minis[m.id] || 1; persist(); }
+  openNote({ title: m.title, art: m.art, name: m.name, text: m.ask, button: m.button }, 0, null, null, function () { openMini(m, after, look); });
+  meow(m.art);
+}
+function openMini(m, after, look) {
+  var ov = $('#ovMini');
+  function leave() { closeOv('ovMini'); ov.innerHTML = ''; if (after) after(); else { if (current === 'album') renderAlbum(); applyUpdate(); } }
+  function play() { ov.innerHTML = '<div class="ministage"></div>'; window.MINIS[m.id](ov.firstChild, KIT, function (r) { if (r) finish(r); else leave(); }); }
+  function finish(r) {
+    var won = m.gift && r.stars >= 2 && !look && (S.minis || {})[m.id] !== 2, h = '';
+    if (won) { S.minis = S.minis || {}; S.minis[m.id] = 2; giveGift(m.gift); persist(); backup(); if (G && $('#hintBadge')) updateHintBadge(); }
+    for (var i = 1; i <= 3; i++) h += '<svg viewBox="0 0 24 24"><path d="M12 1.800l3.100 6.500 7.100.900-5.200 4.900 1.300 7L12 17.700 5.700 21.100l1.300-7L1.800 9.200l7.100-.900z" fill="' + (i <= r.stars ? '#f2bd4e' : '#46325c') + '" stroke="#130b1c" stroke-width="1.500" stroke-linejoin="round"/></svg>';
+    ov.innerHTML = '<div class="miniend"><div class="face">' + art(r.who, true) + '</div><h2>' + esc(r.head) + '</h2><div class="ministars" role="img" aria-label="' + r.stars + ' of 3 stars">' + h + '</div><p class="says">' + swrap(r.line) + '</p><ul>' +
+      (r.facts || []).map(function (f) { return '<li>' + esc(f) + '</li>'; }).join('') + (m.gift && r.stars < 2 && (look || (S.minis || {})[m.id] !== 2) ? '<li>' + esc(C.minis.short) + '</li>' : '') + '</ul>' + (won ? giftHtml(m.gift) : '') +
+      '<div class="row"><button class="btn alt" id="miniAgain">' + esc(C.minis.again) + '</button><button class="btn" id="miniDone">' + esc(C.minis.done) + '</button></div></div>';
+    sfx.win(); meow(r.who); if (r.stars > 1) confetti('mini', 0);
+    $('#miniAgain').onclick = play; $('#miniDone').onclick = leave;
+  }
+  openOv('ovMini'); play();
 }
 
 /* ================= fetch (optional: config fetch) ================= */
@@ -1655,6 +1705,7 @@ function celebrate(all, next) {
   if (chaseWon) { chaseWon = false; openChase(function () { celebrate(all, next); }); return; }
   if (all && S.albumDue) { albumEnd(function () { celebrate(all, next); }); return; }
   if (all && fetchWon >= 0) { var fb = fetchWon; fetchWon = -1; fetchAsk(fb, function () { celebrate(all, next); }); return; }
+  if (all && S.miniDue) { var mg = miniById(S.miniDue); delete S.miniDue; persist(); if (mg) { miniAsk(mg, function () { celebrate(all, next); }); return; } }
   if (all && rescueWon) { rescueWon = false; rescueNote(function () { celebrate(all, next); }); return; }
   if (all && streakWon) { var n = streakWon; streakWon = 0; openNote(C.streak, n, null, streakGift(n), function () { celebrate(all, next); }); sfx.win(); return; }
   next();
@@ -1722,6 +1773,11 @@ function renderAlbum() {
   $('#albumSub').textContent = C.album.text.replace('{n}', albumCount()).replace('{all}', C.cats.length);
   $('#btnGrand').textContent = (C.album.parade || {}).replay || ''; $('#btnGrand').classList.toggle('hidden', !C.album.parade || albumCount() < C.cats.length);
   $('#btnShow').textContent = seenShow() ? seenShow().show.replay : ''; $('#btnShow').classList.toggle('hidden', !seenShow());
+  [].forEach.call(document.querySelectorAll('.miniagain'), function (b) { b.remove(); });
+  minis().filter(function (m) { return (S.minis || {})[m.id]; }).forEach(function (m) {
+    var b = document.createElement('button'); b.className = 'btn small miniagain'; b.dataset.m = m.id; b.textContent = m.replay || m.title; b.onclick = function () { actx(); openMini(m); };
+    $('#btnShow').parentNode.appendChild(b);
+  });
   function snap(k) {
     var c = C.cats[k], on = m[catKey(c)];
     return '<button class="snap' + (on ? '' : ' unmet') + '" data-k="' + k + '" style="--r:' + [-2.5, 1.5, -1, 2.5][n++ % 4] + 'deg"><span class="ph">' + catHtml(c) + '</span><span class="cp">' + esc(on ? c.name : C.album.unknown) + '</span></button>';
@@ -2067,7 +2123,7 @@ function renderSettings() {
   };
   $('#tgReset').onclick = function () {
     if (!resetArmed) { resetArmed = true; renderSettings(); return; }
-    S.done = {}; S.daily = {}; S.cur = S.curDay = null; S.hot = S.pile = S.rescues = 0; delete S.said; delete S.seen; delete S.met; delete S.opened; delete S.fetched; G = null; persist(); backup();
+    S.done = {}; S.daily = {}; S.cur = S.curDay = null; S.hot = S.pile = S.rescues = 0; delete S.said; delete S.seen; delete S.met; delete S.opened; delete S.fetched; delete S.minis; delete S.miniDue; G = null; persist(); backup();
     closeOv('ovSettings'); show('home');
   };
   $('#setOk').onclick = function () {
@@ -2210,6 +2266,7 @@ if (FORCE) {
   else if (C.chase.enabled && FORCE === String(C.chase.hash).toLowerCase()) { FORCE = ''; openChase(); }
   else if (C.rescue.every > 0 && FORCE === String(C.rescue.hash).toLowerCase()) { FORCE = ''; rescueNote(); }
   else if (C.fetch.every > 0 && FORCE === String(C.fetch.hash).toLowerCase()) { FORCE = ''; fetchAsk(-1); }
+  else { var fg = minis().filter(function (m) { return String(m.hash || '').toLowerCase() === FORCE; })[0]; if (fg) { FORCE = ''; miniAsk(fg, null, true); } }
 }
 show('home'); paintTurn();
 /* ask the phone not to clear the save when it is short on space */

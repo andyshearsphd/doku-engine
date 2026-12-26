@@ -93,6 +93,7 @@
   <div class="overlay" id="ovParade"></div>
   <div class="overlay" id="ovChase"></div>
   <div class="overlay" id="ovFetch"></div>
+  <div class="overlay" id="ovMini"></div>
   <div class="overlay" id="loading"><div id="loadingText"></div></div>
   <div id="takeover" aria-hidden="true"></div>
   <div id="toast" role="status"></div>

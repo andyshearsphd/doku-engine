@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.34.0 (2026-12-25)
+
+New, off unless a game turns it on.
+
+- `minis`: a game can bring mini games of its own in a `minis.js` file. The engine offers them in turn every N levels, gives them faces, voices and sounds, shows the score screen, gives each one's prize once, and puts a button on the album page to play them again. If the game is closed before the offer, it comes after the next win.
+- One new check in `tests/run.js` (73 in all).
+
 ## 1.33.2 (2026-12-25)
 
 - Fetch: a thrown toy flies over the dog, then draws under it once it lands.
