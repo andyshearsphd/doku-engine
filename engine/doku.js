@@ -288,7 +288,7 @@ function cleanSave(o) {
   out.cur = isObj(c) && Array.isArray(c.cells) && c.kind === 'level' && num(c.idx, -1) >= 0 ? c : null;
   if (o.mode !== 'light' && o.mode !== 'dark') delete out.mode;
   if (!isObj(o.said)) delete out.said;
-  if (!isObj(o.seen)) delete out.seen; if (!isObj(o.met)) delete out.met; if (!isObj(o.opened)) delete out.opened; if (!isObj(o.minis)) delete out.minis; if (typeof o.miniDue !== 'string') delete out.miniDue;
+  if (!isObj(o.seen)) delete out.seen; if (!isObj(o.met)) delete out.met; if (!isObj(o.opened)) delete out.opened; if (!isObj(o.minis)) delete out.minis; if (!isObj(o.visits)) delete out.visits; if (typeof o.miniDue !== 'string') delete out.miniDue;
   out.hot = Math.max(0, Math.round(num(o.hot, 0))); 
   /* pile: every hint she has. Before 1.27.0 there were a bank, gifts and one free hint a round: they all go in the pile, once. */
   out.pile = Math.max(0, Math.round(typeof o.pile === 'number' ? num(o.pile, 0) : num(o.bank, 0) + num(o.gift, 0) + (isObj(o.cur) || Object.keys(out.done).length ? baseHints() : 0)));
@@ -402,7 +402,9 @@ function seededShuffle(a, sig) {
   return a;
 }
 /* casting (optional): who is on an n by n board. Critters with tier 'always' are on every board. Critters with tier 'album' are only
-   on the album page: never on a board or in a parade, always counted as found, and silent. The rest of
+   on the album page: never on a board or in a parade, always counted as found, and silent. With visit: { label, size, chance } the player
+   gets a switch for them in Settings, off at first: when on, they come along on some boards of their own places (size or larger; chance
+   0.2 is one board in five) in the spot of a good one, and are like any other critter there, in the album and in parades. The rest of
    casting.mix[n] = [fave, good, rare] is dealt from the critters of the round's place, taking turns, so the
    same level always has the same cast and everyone comes up. */
 var TIERS = ['fave', 'good', 'rare'];
@@ -444,6 +446,12 @@ function castDeal(kind, id, n) {
       for (i = 0; i < round.length; i++) { j = round[(turnNo + i) % round.length]; if (out.length < n && out.indexOf(j) < 0) { out.push(j); break; } }
     }
   }
+  /* a visitor who is switched on takes the spot of the last good one, or of a favorite. Nobody else's turn changes. */
+  C.cats.forEach(function (c, k) {
+    if (c.tier !== 'album' || albumOnly(c) || n < (c.visit.size || 6) || (pid && c.places && c.places.indexOf(pid) < 0)) return;
+    if (Engine.hashString('visit|' + catKey(c) + '|' + kind + '|' + id) % 1000 >= num(c.visit.chance, .2) * 1000) return;
+    for (var t = 0; t < 2; t++) for (var q = out.length - 1; q >= 0; q--) if (C.cats[out[q]].tier === ['good', 'fave'][t]) { out[q] = k; return; }
+  });
   seededShuffle(here.slice(), 'fill|' + kind + '|' + id).forEach(function (k) { if (out.length < n && out.indexOf(k) < 0) out.push(k); });
   return seededShuffle(out, 'seat|' + kind + '|' + id);
 }
@@ -463,6 +471,8 @@ function critterSpeaker(c) {
    casting.everyoneSpeaks: "always" critters with lines always say one when placed. A guest that stays quiet (placeChance)
    leaves the words to the hosts and is owed a turn: a miss, maybe a mark, or else the win screen. */
 function catKey(c) { return c.art || c.name; }
+/* only in the album right now: tier 'album', and the switch in Settings (visit) is off */
+function albumOnly(c) { return c.tier === 'album' && !(c.visit && (S.visits || {})[catKey(c)]); }
 function catByKey(k) { return C.cats.filter(function (c) { return catKey(c) === k; })[0]; }
 function sayCritter(c, mood) {
   if (G.owed) delete G.owed[catKey(c)];
@@ -508,7 +518,7 @@ function starterSay(i) {
    if there is neither, the hosts have it. */
 function silentWin() {
   var left = Object.keys(G.owed || {}).map(catByKey).filter(Boolean), pick = [];
-  ['party', 'ultra', 'rare', 'good'].forEach(function (tier) { if (!pick.length) pick = left.filter(function (c) { return c.tier === tier; }); });
+  ['party', 'ultra', 'rare', 'album', 'good'].forEach(function (tier) { if (!pick.length) pick = left.filter(function (c) { return c.tier === tier; }); });
   if (!pick.length) return null;
   var c = pick[Math.floor(Math.random() * pick.length)], w = c.winLines || [], sp = critterSpeaker(c), k = Math.floor(Math.random() * (w.length + 1));
   if (w[k]) sp.t = w[k];
@@ -1741,7 +1751,7 @@ function maybeNote() {
 }
 /* the parade: a screen of its own. Two rows of critters march past, the leader in front. */
 function openParade(n, after) {
-  var P = C.parade, met = C.album.enabled && after ? S.met || {} : null, crowd = seededShuffle(C.cats.filter(function (c) { return c.art !== P.lead && c.tier !== 'party' && c.tier !== 'album' && (!met || met[catKey(c)]); }).map(catHtml).concat((P.extra || []).map(function (a) { return art(a, true); })), 'parade|' + n).slice(0, 24), one = crowd.length < 11, props = ['\uD83E\uDD41', '\uD83C\uDFBA', '\uD83C\uDF88', '\uD83C\uDF8A'];
+  var P = C.parade, met = C.album.enabled && after ? S.met || {} : null, crowd = seededShuffle(C.cats.filter(function (c) { return c.art !== P.lead && c.tier !== 'party' && !albumOnly(c) && (!met || met[catKey(c)]); }).map(catHtml).concat((P.extra || []).map(function (a) { return art(a, true); })), 'parade|' + n).slice(0, 24), one = crowd.length < 11, props = ['\uD83E\uDD41', '\uD83C\uDFBA', '\uD83C\uDF88', '\uD83C\uDF8A'];
   var face = function (h, i, c) { return '<span class="' + (c || '') + '" style="--i:' + i + '">' + h + '</span>'; };
   if (P.last) crowd.push(art(P.last, true));
   var row = function (list, lead) { return '<div class="lane' + (one ? ' solo' : '') + '"><div class="track">' + (lead ? face(art(P.lead || HOST_ART, true), 0, 'lead') + face('\uD83E\uDD41', 1, 'prop') : '') + list.map(function (c, i) { return face(c, i) + (i % 3 === 2 ? face(props[(i / 3 | 0) % 4], i, 'prop') : ''); }).join('') + '</div></div>'; };
@@ -1791,10 +1801,10 @@ function renderAlbum() {
 }
 function openSnap(c) {
   var n = (S.met || {})[catKey(c)] || 0, homes = (c.places || []).map(function (p) { return (PLACES.filter(function (x) { return x.id === p; })[0] || {}).name; }).filter(Boolean);
-  $('#noteSheet').innerHTML = polaroid(art(c.talkArt || c.art, true), c.name) + (c.lines && c.lines.length ? '<div class="bubble up">' + swrap(nextLine(c)) + '</div>' : '') +
+  $('#noteSheet').innerHTML = polaroid(art((!albumOnly(c) && c.talkArt) || c.art, true), c.name) + (!albumOnly(c) && c.lines && c.lines.length ? '<div class="bubble up">' + swrap(nextLine(c)) + '</div>' : '') +
     '<p class="meta">Found ' + n + (n === 1 ? ' time' : ' times') + (homes.length ? '<br>' + esc(homes.join(', ')) : '') + '</p><button class="btn" id="noteOk">OK</button>';
   if (!hasArt(c.art)) $('#noteSheet .polaroid > div').innerHTML = catHtml(c);
-  openOv('ovNote'); if (c.tier !== 'album') meow(c.art || c.name);
+  openOv('ovNote'); if (!albumOnly(c)) meow(c.art || c.name);
   $('#noteOk').onclick = function () { closeOv('ovNote'); };
 }
 /* ---------- the parade of everyone ---------- */
@@ -1804,7 +1814,7 @@ function lineMs(t) { return 1900 + t.length * 46; }
 function grandPlan(P) {
   var desk = P.desk.map(function (d) { return d.art; }), t = 0, script = P.script.map(function (l) { var o = { l: l, from: t }; t += lineMs(l.line); return o; });
   var cues = script.filter(function (o) { return o.l.at; }), gone = {}, units = [], used = {};
-  var crew = C.cats.filter(function (c) { return desk.indexOf(c.art) < 0 && c.tier !== 'album'; });
+  var crew = C.cats.filter(function (c) { return desk.indexOf(c.art) < 0 && !albumOnly(c); });
   function unit(at) { return C.parties.some(function (p) { return p.id === at; }) ? crew.filter(function (c) { return c.party === at; }) : crew.filter(function (c) { return c.art === at; }); }
   cues.forEach(function (q) { q.who = unit(q.l.at); q.who.forEach(function (c) { gone[catKey(c)] = 1; }); });
   C.parties.forEach(function (p) { if (!cues.some(function (q) { return q.l.at === p.id; })) units.push(unit(p.id).filter(function (c) { return !gone[catKey(c)]; })); });
@@ -2109,10 +2119,12 @@ function renderSettings() {
     '<div class="row">Auto mark<button class="toggle ' + (S.auto ? 'on' : '') + '" id="tgAssist">' + (S.auto ? 'On' : 'Off') + '</button></div>' +
     '<div class="row">Patterns<button class="toggle ' + (S.patterns ? 'on' : '') + '" id="tgPat">' + (S.patterns ? 'On' : 'Off') + '</button></div>' +
     (HAS_DARK ? '<div class="row">Dark mode<button class="toggle ' + (darkOn ? 'on' : '') + '" id="tgDark">' + (darkOn ? 'On' : 'Off') + '</button></div>' : '') +
+    C.cats.map(function (c, k) { return c.tier === 'album' && c.visit ? '<div class="row">' + esc(c.visit.label || c.name) + '<button class="toggle tgvisit ' + (albumOnly(c) ? '' : 'on') + '" data-k="' + k + '">' + (albumOnly(c) ? 'Off' : 'On') + '</button></div>' : ''; }).join('') +
     '<div class="row">Reset progress<button class="toggle" id="tgReset" style="' + (resetArmed ? 'background:#ff6b6b;color:#fff' : '') + '">' + (resetArmed ? 'Tap to confirm' : 'Reset') + '</button></div>' +
     '<div class="row">Move progress<button class="toggle" id="tgCode">Code</button></div>' +
     '<button class="btn" id="setOk" style="margin-top:14px">OK</button>';
   $('#tgCode').onclick = function () { renderCode(false, ''); };
+  [].forEach.call(document.querySelectorAll('.tgvisit'), function (b) { b.onclick = function () { var c = C.cats[+b.dataset.k]; S.visits = S.visits || {}; if (albumOnly(c)) S.visits[catKey(c)] = 1; else delete S.visits[catKey(c)]; persist(); backup(); renderSettings(); }; });
   $('#tgSound').onclick = function () { S.sound = !S.sound; persist(); audioSessionType(); renderSettings(); };
   $('#tgAssist').onclick = function () { S.auto = !S.auto; persist(); renderSettings(); if (G && !G.over) recomputeAuto(); };
   $('#tgPat').onclick = function () { S.patterns = !S.patterns; persist(); applyPatterns(); renderSettings(); };

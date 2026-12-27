@@ -13,7 +13,7 @@ function engineDefaults() {
 // settings that are real but have no default. A key ending in * means "anything goes below here".
 const EXTRA = { theme: ['dark', 'mode', 'floaters', 'bubbleOpacity'], host: ['rueChance', 'poke'], rare: ['winLines', 'loseLines'], casting: ['everyoneSpeaks'], '': ['milestones', 'levels'] };
 const OPEN = ['sceneLabels', 'icons.lives', 'icons.livesWeight', 'text.loseTitles', 'host.poke', 'album.done', 'album.parade', 'chase.gift', 'host.lines', 'casting.mix', 'casting.ultra.places', 'audio.voices', 'theme.dark'];
-const CAT = ['name', 'art', 'color', 'image', 'sound', 'line', 'tier', 'places', 'lines', 'winLines', 'talkArt', 'party', 'linesKey', 'group', 'kind'];
+const CAT = ['name', 'art', 'color', 'image', 'sound', 'line', 'tier', 'places', 'lines', 'winLines', 'talkArt', 'party', 'linesKey', 'group', 'kind', 'visit'];
 const CAMEO = ['name', 'art', 'image', 'chance', 'hash', 'line', 'places'];
 const GUEST = ['name', 'art', 'images', 'lines', 'weight'];
 const MILE = ['every', 'offset', 'hash', 'art', 'name', 'buttonLabel', 'title', 'sub', 'quote', 'more', 'playOn', 'wide', 'show'];

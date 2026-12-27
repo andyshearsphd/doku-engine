@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.36.0 (2026-12-27)
+
+- `visit: { label, size, chance }` on a critter with tier `album`: a switch in Settings, off at first. When on, they turn up now and then on boards of their own places, in the spot of a good one, and count as a regular critter in the album and in parades.
+
 ## 1.35.0 (2026-12-27)
 
 - `tier: "album"`: a critter who is only on the album page. Never on a board or in a parade, always counted as found, and no sound when the picture is opened.
