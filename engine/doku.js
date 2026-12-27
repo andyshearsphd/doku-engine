@@ -401,7 +401,8 @@ function seededShuffle(a, sig) {
   for (i = a.length - 1; i > 0; i--) { j = Math.floor(r() * (i + 1)); t = a[i]; a[i] = a[j]; a[j] = t; }
   return a;
 }
-/* casting (optional): who is on an n by n board. Critters with tier 'always' are on every board. The rest of
+/* casting (optional): who is on an n by n board. Critters with tier 'always' are on every board. Critters with tier 'album' are only
+   on the album page: never on a board or in a parade, always counted as found, and silent. The rest of
    casting.mix[n] = [fave, good, rare] is dealt from the critters of the round's place, taking turns, so the
    same level always has the same cast and everyone comes up. */
 var TIERS = ['fave', 'good', 'rare'];
@@ -411,7 +412,7 @@ function castDeal(kind, id, n) {
   if (y) { C.cats.forEach(function (c, k) { if (c.tier === 'party' && c.party === y.id) out.push(k); }); return seededShuffle(out, 'seat|' + kind + '|' + id); }
   if (place && place.crew === 'found') {   /* the regulars, then whoever she has met, then (only if that is too few) anyone */
     var mix = function (a) { for (i = a.length - 1; i > 0; i--) { j = Math.floor(Math.random() * (i + 1)); var t = a[i]; a[i] = a[j]; a[j] = t; } return a; }, met = S.met || {}, all = C.cats.map(function (c, k) { return k; });
-    all.filter(function (k) { return C.cats[k].tier === 'always'; }).concat(mix(all.filter(function (k) { return met[catKey(C.cats[k])]; })), mix(all.filter(function (k) { return C.cats[k].tier !== 'party'; })))
+    all.filter(function (k) { return C.cats[k].tier === 'always'; }).concat(mix(all.filter(function (k) { return met[catKey(C.cats[k])] && C.cats[k].tier !== 'album'; })), mix(all.filter(function (k) { return C.cats[k].tier !== 'party' && C.cats[k].tier !== 'album'; })))
       .forEach(function (k) { if (out.length < n && out.indexOf(k) < 0) out.push(k); });
     return mix(out);
   }
@@ -425,7 +426,7 @@ function castDeal(kind, id, n) {
   function deal(size) { var yes = size >= big && ++turn % U.every === 0; return ultras && yes; }
   if (kind === 'level') { for (j = id % step; j < id; j += step) { var sz = levelCfg(j).size, m = wants(sz); sort[deal(sz)] += m[2] || 0; for (i = 0; i < 3; i++) sum[i] += m[i] || 0; dealt++; } open = deal(n); var mine = wants(n); }
   else { var nth = Math.floor(dayNumber(id) / step); open = ultras && n >= big && nth % U.every === U.every - 1; sort[open] = open ? Math.floor(nth / U.every) : nth - Math.floor(nth / U.every); mine = wants(n, nth); }
-  C.cats.forEach(function (c, k) { if (c.tier !== 'party' && (c.tier !== 'ultra' || open)) if (!pid || !c.places || c.places.indexOf(pid) >= 0) here.push(k); });
+  C.cats.forEach(function (c, k) { if (c.tier !== 'party' && c.tier !== 'album' && (c.tier !== 'ultra' || open)) if (!pid || !c.places || c.places.indexOf(pid) >= 0) here.push(k); });
   here.forEach(function (k) { if (C.cats[k].tier === 'always' && out.length < n) out.push(k); });
   TIERS.forEach(function (tier, t) {
     var deck = seededShuffle(here.filter(function (k) { var x = C.cats[k].tier; return x === tier || (x === 'ultra' && tier === 'rare'); }), 'deck|' + pid + '|' + tier);
@@ -437,7 +438,7 @@ function castDeal(kind, id, n) {
   });
   if (wild) {   /* they take turns too: everyone once, in a new order each time around */
     var pool = [], turnNo = kind === 'level' ? dealt : nth;
-    C.cats.forEach(function (c, k) { if (c.group === wild && c.tier !== 'party' && c.tier !== 'always' && (!c.places || c.places.indexOf(pid) >= 0)) pool.push(k); });
+    C.cats.forEach(function (c, k) { if (c.group === wild && c.tier !== 'party' && c.tier !== 'always' && c.tier !== 'album' && (!c.places || c.places.indexOf(pid) >= 0)) pool.push(k); });
     if (pool.length) {
       var round = seededShuffle(pool, 'wild|' + pid + '|' + Math.floor(turnNo / pool.length));
       for (i = 0; i < round.length; i++) { j = round[(turnNo + i) % round.length]; if (out.length < n && out.indexOf(j) < 0) { out.push(j); break; } }
@@ -1740,7 +1741,7 @@ function maybeNote() {
 }
 /* the parade: a screen of its own. Two rows of critters march past, the leader in front. */
 function openParade(n, after) {
-  var P = C.parade, met = C.album.enabled && after ? S.met || {} : null, crowd = seededShuffle(C.cats.filter(function (c) { return c.art !== P.lead && c.tier !== 'party' && (!met || met[catKey(c)]); }).map(catHtml).concat((P.extra || []).map(function (a) { return art(a, true); })), 'parade|' + n).slice(0, 24), one = crowd.length < 11, props = ['\uD83E\uDD41', '\uD83C\uDFBA', '\uD83C\uDF88', '\uD83C\uDF8A'];
+  var P = C.parade, met = C.album.enabled && after ? S.met || {} : null, crowd = seededShuffle(C.cats.filter(function (c) { return c.art !== P.lead && c.tier !== 'party' && c.tier !== 'album' && (!met || met[catKey(c)]); }).map(catHtml).concat((P.extra || []).map(function (a) { return art(a, true); })), 'parade|' + n).slice(0, 24), one = crowd.length < 11, props = ['\uD83E\uDD41', '\uD83C\uDFBA', '\uD83C\uDF88', '\uD83C\uDF8A'];
   var face = function (h, i, c) { return '<span class="' + (c || '') + '" style="--i:' + i + '">' + h + '</span>'; };
   if (P.last) crowd.push(art(P.last, true));
   var row = function (list, lead) { return '<div class="lane' + (one ? ' solo' : '') + '"><div class="track">' + (lead ? face(art(P.lead || HOST_ART, true), 0, 'lead') + face('\uD83E\uDD41', 1, 'prop') : '') + list.map(function (c, i) { return face(c, i) + (i % 3 === 2 ? face(props[(i / 3 | 0) % 4], i, 'prop') : ''); }).join('') + '</div></div>'; };
@@ -1766,7 +1767,7 @@ function albumEnd(after) {
   };
   if (A.parade) openGrand(last); else last();
 }
-function albumCount() { var m = S.met || {}; return C.cats.filter(function (c) { return m[catKey(c)]; }).length; }
+function albumCount() { var m = S.met || {}; return C.cats.filter(function (c) { return m[catKey(c)] || c.tier === 'album'; }).length; }
 function renderAlbum() {
   var m = S.met || {}, groups = C.album.groups || [], n = 0, order = C.cats.map(function (c, k) { return k; }).sort(function (a, b) { return (groups.length ? 0 : (C.cats[a].tier === 'party') - (C.cats[b].tier === 'party')) || C.cats[a].name.localeCompare(C.cats[b].name); });
   $('#albumTitle').textContent = C.album.title;
@@ -1779,7 +1780,7 @@ function renderAlbum() {
     $('#btnShow').parentNode.appendChild(b);
   });
   function snap(k) {
-    var c = C.cats[k], on = m[catKey(c)];
+    var c = C.cats[k], on = m[catKey(c)] || c.tier === 'album';
     return '<button class="snap' + (on ? '' : ' unmet') + '" data-k="' + k + '" style="--r:' + [-2.5, 1.5, -1, 2.5][n++ % 4] + 'deg"><span class="ph">' + catHtml(c) + '</span><span class="cp">' + esc(on ? c.name : C.album.unknown) + '</span></button>';
   }
   function known(id) { return groups.some(function (g) { return g.id === id; }); }
@@ -1793,7 +1794,7 @@ function openSnap(c) {
   $('#noteSheet').innerHTML = polaroid(art(c.talkArt || c.art, true), c.name) + (c.lines && c.lines.length ? '<div class="bubble up">' + swrap(nextLine(c)) + '</div>' : '') +
     '<p class="meta">Found ' + n + (n === 1 ? ' time' : ' times') + (homes.length ? '<br>' + esc(homes.join(', ')) : '') + '</p><button class="btn" id="noteOk">OK</button>';
   if (!hasArt(c.art)) $('#noteSheet .polaroid > div').innerHTML = catHtml(c);
-  openOv('ovNote'); meow(c.art || c.name);
+  openOv('ovNote'); if (c.tier !== 'album') meow(c.art || c.name);
   $('#noteOk').onclick = function () { closeOv('ovNote'); };
 }
 /* ---------- the parade of everyone ---------- */
@@ -1803,7 +1804,7 @@ function lineMs(t) { return 1900 + t.length * 46; }
 function grandPlan(P) {
   var desk = P.desk.map(function (d) { return d.art; }), t = 0, script = P.script.map(function (l) { var o = { l: l, from: t }; t += lineMs(l.line); return o; });
   var cues = script.filter(function (o) { return o.l.at; }), gone = {}, units = [], used = {};
-  var crew = C.cats.filter(function (c) { return desk.indexOf(c.art) < 0; });
+  var crew = C.cats.filter(function (c) { return desk.indexOf(c.art) < 0 && c.tier !== 'album'; });
   function unit(at) { return C.parties.some(function (p) { return p.id === at; }) ? crew.filter(function (c) { return c.party === at; }) : crew.filter(function (c) { return c.art === at; }); }
   cues.forEach(function (q) { q.who = unit(q.l.at); q.who.forEach(function (c) { gone[catKey(c)] = 1; }); });
   C.parties.forEach(function (p) { if (!cues.some(function (q) { return q.l.at === p.id; })) units.push(unit(p.id).filter(function (c) { return !gone[catKey(c)]; })); });

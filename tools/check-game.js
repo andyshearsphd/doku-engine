@@ -20,7 +20,7 @@ const MILE = ['every', 'offset', 'hash', 'art', 'name', 'buttonLabel', 'title', 
 const NOTE = ['id', 'hash', 'art', 'name', 'title', 'text', 'button', 'from', 'until', 'on', 'gift', 'pieces', 'then'], PARTY = ['id', 'every', 'size', 'place', 'title', 'hash', 'say'], POKE = ['taps', 'name', 'art', 'line', 'out'];
 const LEVEL = ['size', 'starter', 'maxTier', 'title', 'message', 'image'];
 const MOMENTS = ['welcome', 'start', 'daily', 'back', 'place', 'found', 'mark', 'wrong', 'hint', 'undo', 'idle', 'win', 'lose'];
-const TIERS = ['always', 'fave', 'good', 'rare', 'ultra', 'party'], STYLES = ['meow', 'bark', 'squawk', 'chirp', 'squeak'];
+const TIERS = ['always', 'fave', 'good', 'rare', 'ultra', 'party', 'album'], STYLES = ['meow', 'bark', 'squawk', 'chirp', 'squeak'];
 
 exports.checkGame = function (dir, tweak) {
   const errors = [], notes = [], bad = (m) => errors.push(m), note = (m) => notes.push(m);

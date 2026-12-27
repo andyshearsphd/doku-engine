@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.35.0 (2026-12-27)
+
+- `tier: "album"`: a critter who is only on the album page. Never on a board or in a parade, always counted as found, and no sound when the picture is opened.
+- One new check in `tests/run.js` (74 in all).
+
 ## 1.34.0 (2026-12-25)
 
 New, off unless a game turns it on.
