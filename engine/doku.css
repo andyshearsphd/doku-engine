@@ -313,6 +313,8 @@ html.dark .cell .x.bad { color: #6b0a22; opacity: 1; }
 html.dark .pats .cell { --pc: rgba(18, 11, 26, .17); }
 html.dark .overlay { background: rgba(14, 8, 22, .68); }
 html.dark .sheet { background: var(--surface); border-color: var(--edge); box-shadow: 0 8px 0 var(--ink); }
+.pick3 { display: flex; gap: 4px; }
+.pick3 .toggle { min-width: 0; padding: 8px 7px; font-size: 12.5px; }
 html.dark .toggle { background: var(--raised); color: var(--text); }
 html.dark .toggle.on { background: var(--teal); color: #fff; }
 html.dark .polaroid { background: #eadfee; color: #2c1b38; }

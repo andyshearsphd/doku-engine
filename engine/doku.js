@@ -316,6 +316,7 @@ if (!S) {
 }
 applyTheme(S.mode ? S.mode === 'dark' : LIGHT_THEME.mode === 'dark');
 var openedDark = darkOn;   /* the look the page opened with */
+var openedFull = fullVisits();
 var saveWarned = false;   /* the player is told once per round when saving does not work */
 /* asOne(f): everything f saves is written once, right after it, so a move is one write to storage and not three */
 var saveHeld = 0, saveDue = false;
@@ -403,7 +404,8 @@ function seededShuffle(a, sig) {
 }
 /* casting (optional): who is on an n by n board. Critters with tier 'always' are on every board. Critters with tier 'album' are only
    on the album page: never on a board or in a parade, always counted as found, and silent. With visit: { label, size, chance } the player
-   gets a switch for them in Settings, off at first: when on, they come along on some boards of their own places (size or larger; chance
+   gets a switch for them in Settings, off at first (with visit.full, a name, there is a third choice: the page opens again, and the game's
+   own files may look for visits[drawing] === 2 in the save and change CONFIG before the engine reads it): when on, they come along on some boards of their own places (size or larger; chance
    0.2 is one board in five) in the spot of a good one, and are like any other critter there, in the album and in parades. The rest of
    casting.mix[n] = [fave, good, rare] is dealt from the critters of the round's place, taking turns, so the
    same level always has the same cast and everyone comes up. */
@@ -472,6 +474,8 @@ function critterSpeaker(c) {
    leaves the words to the hosts and is owed a turn: a miss, maybe a mark, or else the win screen. */
 function catKey(c) { return c.art || c.name; }
 /* only in the album right now: tier 'album', and the switch in Settings (visit) is off */
+/* who is on their third choice (visit.full), which the game's own files read while the page opens */
+function fullVisits() { return Object.keys(S.visits || {}).filter(function (k) { return S.visits[k] === 2; }).sort().join(); }
 function albumOnly(c) { return c.tier === 'album' && !(c.visit && (S.visits || {})[catKey(c)]); }
 function catByKey(k) { return C.cats.filter(function (c) { return catKey(c) === k; })[0]; }
 function sayCritter(c, mood) {
@@ -2119,12 +2123,17 @@ function renderSettings() {
     '<div class="row">Auto mark<button class="toggle ' + (S.auto ? 'on' : '') + '" id="tgAssist">' + (S.auto ? 'On' : 'Off') + '</button></div>' +
     '<div class="row">Patterns<button class="toggle ' + (S.patterns ? 'on' : '') + '" id="tgPat">' + (S.patterns ? 'On' : 'Off') + '</button></div>' +
     (HAS_DARK ? '<div class="row">Dark mode<button class="toggle ' + (darkOn ? 'on' : '') + '" id="tgDark">' + (darkOn ? 'On' : 'Off') + '</button></div>' : '') +
-    C.cats.map(function (c, k) { return c.tier === 'album' && c.visit ? '<div class="row">' + esc(c.visit.label || c.name) + '<button class="toggle tgvisit ' + (albumOnly(c) ? '' : 'on') + '" data-k="' + k + '">' + (albumOnly(c) ? 'Off' : 'On') + '</button></div>' : ''; }).join('') +
+    C.cats.map(function (c, k) {
+      if (!c.visit || (c.tier !== 'album' && !c.visit.full)) return '';
+      var at = (S.visits || {})[catKey(c)] || 0;
+      if (c.visit.full) return '<div class="row">' + esc(c.visit.label || c.name) + '<span class="pick3">' + ['Off', c.visit.some || 'On', c.visit.full].map(function (t, v) { return '<button class="toggle tgvisit ' + (at === v ? 'on' : '') + '" aria-pressed="' + (at === v) + '" data-k="' + k + '" data-v="' + v + '">' + esc(t) + '</button>'; }).join('') + '</span></div>';
+      return '<div class="row">' + esc(c.visit.label || c.name) + '<button class="toggle tgvisit ' + (albumOnly(c) ? '' : 'on') + '" data-k="' + k + '">' + (albumOnly(c) ? 'Off' : 'On') + '</button></div>';
+    }).join('') +
     '<div class="row">Reset progress<button class="toggle" id="tgReset" style="' + (resetArmed ? 'background:#ff6b6b;color:#fff' : '') + '">' + (resetArmed ? 'Tap to confirm' : 'Reset') + '</button></div>' +
     '<div class="row">Move progress<button class="toggle" id="tgCode">Code</button></div>' +
     '<button class="btn" id="setOk" style="margin-top:14px">OK</button>';
   $('#tgCode').onclick = function () { renderCode(false, ''); };
-  [].forEach.call(document.querySelectorAll('.tgvisit'), function (b) { b.onclick = function () { var c = C.cats[+b.dataset.k]; S.visits = S.visits || {}; if (albumOnly(c)) S.visits[catKey(c)] = 1; else delete S.visits[catKey(c)]; persist(); backup(); renderSettings(); }; });
+  [].forEach.call(document.querySelectorAll('.tgvisit'), function (b) { b.onclick = function () { var c = C.cats[+b.dataset.k], v = b.dataset.v === undefined ? +albumOnly(c) : +b.dataset.v; S.visits = S.visits || {}; if (v) S.visits[catKey(c)] = v; else delete S.visits[catKey(c)]; persist(); backup(); renderSettings(); }; });
   $('#tgSound').onclick = function () { S.sound = !S.sound; persist(); audioSessionType(); renderSettings(); };
   $('#tgAssist').onclick = function () { S.auto = !S.auto; persist(); renderSettings(); if (G && !G.over) recomputeAuto(); };
   $('#tgPat').onclick = function () { S.patterns = !S.patterns; persist(); applyPatterns(); renderSettings(); };
@@ -2142,7 +2151,7 @@ function renderSettings() {
   $('#setOk').onclick = function () {
     closeOv('ovSettings');
     /* on an iPhone's Home Screen the strip behind the clock keeps the color the game opened with, so open it again */
-    if (darkOn !== openedDark && navigator.standalone === true) { persist(); location.replace(location.pathname + location.search); }
+    if ((darkOn !== openedDark && navigator.standalone === true) || fullVisits() !== openedFull) { persist(); location.replace(location.pathname + location.search); }
   };
 }
 

@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.37.0 (2026-12-27)
+
+- `visit.full` (and `visit.some`, the name of the middle choice): three choices in Settings instead of on and off. The third one opens the page again, so a game's own file can change `CONFIG` before the engine reads it.
+- One new check in `tests/run.js` (75 in all).
+
 ## 1.36.0 (2026-12-27)
 
 - `visit: { label, size, chance }` on a critter with tier `album`: a switch in Settings, off at first. When on, they turn up now and then on boards of their own places, in the spot of a good one, and count as a regular critter in the album and in parades.
