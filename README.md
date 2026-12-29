@@ -45,7 +45,7 @@ The repo root is itself a working demo game, so you can also just open `index.ht
 - **Optional features, all driven by config:**
   - `casting` with `cats[].tier`: a fresh mix of critters per puzzle, by how much you like them (`ultra` ones only turn up on some of the big boards)
   - `tier: "album"` on a critter: only on the album page. `visit` adds a switch in Settings that lets them turn up now and then, and `visit.full` a third choice for the game's own files to act on
-  - `minis`: the game's own mini games, in turn every N levels. Put them in `minis.js` (`MINIS[id](el, kit, done)`) and load it in `index.html` before the engine
+  - `minis`: the game's own mini games, in turn every N levels. Give some of them the same `from` to put them on a second cycle that starts on that level. Put them in `minis.js` (`MINIS[id](el, kit, done)`) and load it in `index.html` before the engine
   - `places`: puzzles rotate through places, each with its own critters and background scenes. One with `levels` only turns up on those, and `rareEvery` thins out its rare ones, and `wild` keeps one spot on every board for anyone of a `group`
   - `cats[].lines`: board critters speak when placed; `winLines` for their win screen; `gag`: a wrong guess interloper
   - `cameos`: a chance after a round that another critter takes the speech bubble
@@ -90,7 +90,7 @@ The table shows the engine version each game actually has in its `engine/VERSION
 | Game | Repo | Engine version |
 | --- | --- | --- |
 | Ruedoku | [andyshearsphd/Ruedoku](https://github.com/andyshearsphd/Ruedoku) | 1.33.2 |
-| Boobadoku | [andyshearsphd/Boobadoku](https://github.com/andyshearsphd/Boobadoku) | 1.37.0 |
+| Boobadoku | [andyshearsphd/Boobadoku](https://github.com/andyshearsphd/Boobadoku) | 1.38.0 |
 
 ## Layout
 

@@ -1555,7 +1555,15 @@ function confetti(inFinale, count, pieces) {
 /* ================= mini games (optional: config minis, drawn by the game's minis.js) ================= */
 function minis() { return C.minis.every > 0 && window.MINIS ? (C.minis.list || []).filter(function (m) { return typeof window.MINIS[m.id] === 'function'; }) : []; }
 function miniById(id) { return minis().filter(function (m) { return m.id === id; })[0]; }
-function miniFor(n) { var l = minis(); return l.length && n % C.minis.every === 0 ? l[(n / C.minis.every - 1) % l.length] : null; }
+/* they take turns every N levels. `from` puts a game on a cycle of its own that starts on that level: games with the same `from` take turns with each other. */
+function miniFor(n) {
+  var e = C.minis.every, hit = null, seen = {};
+  minis().forEach(function (m, i, all) {
+    var f = m.from || e; if (hit || seen[f]) return; seen[f] = 1;
+    var l = all.filter(function (o) { return (o.from || e) === f; }); if (n >= f && (n - f) % e === 0) hit = l[(n - f) / e % l.length];
+  });
+  return hit;
+}
 /* what a mini game may use: faces, names, voices and sounds, all following the Sound setting */
 var KIT = {
   art: art, voice: function (who) { meow(who); },

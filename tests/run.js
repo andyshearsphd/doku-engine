@@ -542,6 +542,22 @@ check('mini games: they take turns every N levels, wait if the game is closed, a
   eq(g.errs, [], 'script errors'); await g.ctx.close();
   const l = await open({ extra, init, hash: '#mgb', reduce: true }); eq(await popup(l), 'ovNote', 'the test link'); await press(l, '#noteOk'); await wait(200); pile = ((await l.save()) || {}).pile || 0; await l.page.evaluate(() => window.finish({ head: 'H', stars: 3, line: 'l', who: 'x' })); await wait(100); const s = (await l.save()) || {}; eq([s.pile || 0, s.minis || null], [pile, null], 'the test link saves nothing'); eq(l.errs, [], 'script errors');
 });
+check('mini games: from puts some of them on a cycle of their own', async () => {
+  const one = (id, from) => '{id:"' + id + '",' + (from ? 'from:' + from + ',' : '') + 'title:"' + id.toUpperCase() + '",ask:"go",button:"ok",replay:"R",gift:{hints:1}}';
+  const extra = ';CONFIG.minis={every:4,again:"Again",done:"Done",short:"short",list:[' + [one('a'), one('b'), one('c', 6), one('d', 6)].join() + ']};CONFIG.parade={every:0};CONFIG.rescue={every:0};CONFIG.finale={every:0};CONFIG.milestones=[];CONFIG.levels=[];for(var i=0;i<16;i++)CONFIG.levels.push({size:4,maxTier:2});';
+  const g = await open({ extra, init: 'Object.defineProperty(window,"MINIS",{writable:false,value:{a:f,b:f,c:f,d:f}});function f(el,kit,done){window.finish=done}', reduce: true }), got = [];
+  await g.openLevels();
+  for (let i = 0; i < 14; i++) { await g.level(i); await winNow(g); got.push((await g.save()).miniDue || '-'); await press(g, '#winNext'); await wait(250); if (await popup(g) === 'ovNote') { await press(g, '#noteOk'); await wait(250); await g.page.evaluate(() => window.finish(null)); await wait(450); } }
+  eq(got.join(''), '---a-c-b-d-a-c', 'levels 1 to 14'); eq(g.errs, [], 'script errors'); await g.ctx.close();
+});
+check('mini games: each of the game\'s own opens from its link and fills the screen', async () => {
+  const probe = await open({ events: true }), list = await probe.page.evaluate(() => window.MINIS && CONFIG.minis && CONFIG.minis.every ? CONFIG.minis.list.map((m) => m.hash) : []); await probe.ctx.close();
+  for (const h of list) {
+    const g = await open({ events: true, hash: '#' + h }); eq(await popup(g), 'ovNote', h + ': the ask'); await press(g, '#noteOk'); await wait(700); eq(await popup(g), 'ovMini', h + ': the game');
+    const r = await g.page.evaluate(() => { const s = document.querySelector('.ministage'), a = s.getBoundingClientRect(), b = s.firstElementChild.getBoundingClientRect(); return Math.abs(a.width - b.width) < 3 && Math.abs(a.height - b.height) < 3; });
+    ok(r, h + ' does not fill the screen'); eq(g.errs, [], h + ': script errors'); await g.ctx.close();
+  }
+});
 check('fetch: after the picked level the fetcher asks, the throws win the prize once, and leaving keeps it waiting', async () => {
   const extra = ';CONFIG.fetch={every:2,art:"z",goal:1,gift:{hints:2,rescues:1},ask:"go",button:"ok",note:"n",prize:"Got",done:"Yay",later:"Later",hash:"fetch",title:"F",lines:{}};CONFIG.chase={enabled:false};CONFIG.parade={every:0};CONFIG.rescue={every:0};CONFIG.levels=[{size:4,maxTier:2},{size:4,maxTier:2},{size:4,maxTier:2},{size:4,maxTier:2}];';
   const g = await open({ events: true, extra: extra + 'CONFIG.notes=[];CONFIG.takeover={enabled:false};' });

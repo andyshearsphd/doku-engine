@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.38.0 (2026-12-29)
+
+- `from` on a mini game: puts it on a cycle of its own that starts on that level and repeats every `minis.every` levels. Games with the same `from` take turns with each other.
+- The replay buttons on the album page wrap onto more lines when a game has many.
+- `tools/stamp.sh` also stamps extra mini game files named `minis-something.js`.
+- Two new checks in `tests/run.js` (77 in all).
+
 ## 1.37.0 (2026-12-27)
 
 - `visit.full` (and `visit.some`, the name of the middle choice): three choices in Settings instead of on and off. The third one opens the page again, so a game's own file can change `CONFIG` before the engine reads it.

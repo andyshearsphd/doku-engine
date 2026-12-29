@@ -422,7 +422,7 @@ html.dark #ovChase .yard { background: linear-gradient(180deg, #0b1230, #2a3870 
 #finaleHost.wide { width: min(94vw, 46dvh, 430px); height: auto; } #finaleHost.wide svg { height: auto; }
 
 /* everyone's parade */
-.replays { display: flex; justify-content: center; gap: 10px; } .replays .btn { width: auto; padding: 9px 16px; margin: 8px 0 4px; font-size: 16px; }
+.replays { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 10px; } .replays .btn { width: auto; padding: 9px 16px; margin: 8px 0 4px; font-size: 16px; }
 /* the show */
 .snapshot { background: #fffdf6; border-radius: 6px; padding: 9px 9px 12px; margin: 6px 0 16px; box-shadow: 0 6px 16px rgba(0, 0, 0, .4); transform: rotate(-1.5deg); } .snapshot img { display: block; width: 100%; border-radius: 3px; }
 .letter { text-align: left; font-weight: 700; font-size: 17px; line-height: 1.45; margin: 0 4px 16px; -webkit-user-select: text; user-select: text; } .letter p { margin: 0 0 12px; }
