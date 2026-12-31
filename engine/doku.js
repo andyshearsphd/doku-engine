@@ -45,7 +45,7 @@ var DEFAULTS = {
   },
   cameos: [],
   rare: { enabled: false, name: 'Surprise', art: '', color: '#cf9560', image: '', chance: 0.001, hash: 'rare', line: '' },
-  rules: { allowDiagonalTouch: false, lives: 3, hints: 1, autoMarks: false, unlockAll: false, doubleTapMs: 450 },
+  rules: { allowDiagonalTouch: false, lives: 3, hints: 1, autoMarks: false, unlockAll: false, doubleTapMs: 450, doubleTapGuardMs: 100 },
   about: { photo: '', caption: '', paragraphs: [] },
   text: {
     play: 'Play', continueGame: 'Continue', daily: 'Daily puzzle', levels: 'Levels', settings: 'Settings', help: 'How to play', helpShort: 'Help',
@@ -1355,6 +1355,8 @@ function onCell(i) {
   /* the first tap acts at once: an empty square gets an X, an X comes off. A quick second tap on the same
      square (within doubleTapMs) puts that square back as it was and makes a critter try instead. */
   var now = Date.now(), last = G.pendingTap, win = C.rules.doubleTapMs || 450;
+  /* a second tap this soon is a finger bounce, not a double tap: the two count as one */
+  if (last.i === i && now - last.t < (C.rules.doubleTapGuardMs || 100)) return;
   if (G.cells[i] === 2) { sfx.tap(); return; }
   if (last.i === i && last.marked && now - last.t < win) {
     G.pendingTap = {};

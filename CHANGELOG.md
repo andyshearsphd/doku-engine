@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.38.1 (2026-12-31)
+
+- A second tap on the same square within 100 ms (`rules.doubleTapGuardMs`) is ignored, so a finger bounce no longer guesses.
+
 ## 1.38.0 (2026-12-29)
 
 - `from` on a mini game: puts it on a cycle of its own that starts on that level and repeats every `minis.every` levels. Games with the same `from` take turns with each other.

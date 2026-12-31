@@ -43,7 +43,7 @@ async function open(o = {}) {
     lives: () => page.evaluate(() => document.querySelectorAll('#lives > :not(.lost)').length),
     board: () => page.evaluate(() => [...document.querySelector('#board').children].map((c) => { const h = c.innerHTML; return h.includes('class="cat"') ? 'C' : h.includes('x bad') ? 'B' : h.includes('x auto') ? 'a' : h.includes('class="x') ? 'x' : '.'; }).join('')),
     // click squares from inside the page, so the gap between taps is exact
-    clicks: (list, gap) => page.evaluate(async ([list, gap]) => { for (let k = 0; k < list.length; k++) { if (k && gap) await new Promise((r) => setTimeout(r, gap)); const c = document.querySelector('#board').children[list[k]]; c.click(); } }, [list, gap || 0]),
+    clicks: (list, gap) => page.evaluate(async ([list, gap]) => { for (let k = 0; k < list.length; k++) { if (k && gap) await new Promise((r) => setTimeout(r, gap)); const now = Date.now; if (!gap && k && list[k] === list[k - 1]) Date.now = () => now() + 140;   /* a real double tap is not instant: run the clock ahead for the second tap */ const c = document.querySelector('#board').children[list[k]]; c.click(); Date.now = now; } }, [list, gap || 0]),
     hide: (h) => page.evaluate((h) => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => h }); document.dispatchEvent(new Event('visibilitychange')); }, h),
     openLevels: async () => { await g.tap('#btnPlay'); await wait(120); },
     level: async (i) => { await page.evaluate((i) => document.querySelectorAll('.lv')[i].click(), i); await page.waitForFunction(() => document.querySelector('#game').classList.contains('active') && !document.querySelector('#loading').classList.contains('active'), null, { timeout: 15000 }); await wait(80); const p = await page.evaluate(() => { const q = window.__puz[window.__puz.length - 1]; return { sol: q.sol, n: q.n }; }); g.n = p.n; g.right = p.sol.map((c, r) => r * p.n + c); g.wrong = []; for (let k = 0; k < p.n * p.n; k++) if (g.right.indexOf(k) < 0) g.wrong.push(k); return p; },
@@ -118,11 +118,13 @@ check('taps: one tap marks, a second takes it off, a double tap guesses', async 
   const b0 = await g.board(), [w1, w2, w3, w4] = g.wrong.filter((i) => b0[i] === '.'), L = await g.lives(), at = async (i) => (await g.board())[i];
   await g.clicks([w1]); eq(await at(w1), 'x', 'one tap'); await wait(DBL + 60);
   await g.clicks([w1]); eq(await at(w1), '.', 'tapping an old X'); await wait(DBL + 60);
-  await g.clicks([w2, w2], 40); eq(await at(w2), 'B', 'fast double tap on a wrong square'); eq(await g.lives(), L - 1, 'lives');
-  await g.clicks([w3]); await wait(DBL + 60); await g.clicks([w3, w3], 40); eq(await at(w3), 'B', 'double tap on an old X');
+  await g.clicks([w2, w2], 160); eq(await at(w2), 'B', 'fast double tap on a wrong square'); eq(await g.lives(), L - 1, 'lives');
+  await g.clicks([w3]); await wait(DBL + 60); await g.clicks([w3, w3], 160); eq(await at(w3), 'B', 'double tap on an old X');
   const r = g.right.find((i) => b0[i] === '.');
   await g.clicks([r, r], Math.round(DBL * 0.8)); eq(await at(r), 'C', 'slow double tap on a right square');
-  eq(await at(w4), '.', 'a square nobody touched'); eq(g.errs, [], 'script errors');
+  eq(await at(w4), '.', 'a square nobody touched');
+  await g.clicks([w4, w4], 30); eq(await at(w4), 'x', 'a bounce counts as one tap'); eq(await g.lives(), L - 2, 'no life lost to a bounce');
+  eq(g.errs, [], 'script errors');
 });
 check('stars: 3 clean, 2 with a slip, 1 with a slip and a hint', async () => {
   const out = [];
@@ -648,7 +650,7 @@ check('sound: set up once, asleep in the background, back with the next touch', 
 check('speed: a placed critter is one save and few page measurements', async () => {
   const g = await open({ init: '(function(){window.__sets=0;var s=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){if(!/-bak$/.test(k))__sets++;return s.call(this,k,v)}})()', save: saveOf({ done: rounds(20) }) }); await g.openLevels(); await g.level(12); await wait(300);
   const cdp = await g.ctx.newCDPSession(g.page); await cdp.send('Performance.enable'); const L = async () => (await cdp.send('Performance.getMetrics')).metrics.find((m) => m.name === 'LayoutCount').value;
-  await g.clicks([g.right[0]]); await wait(40); await g.page.evaluate(() => { __sets = 0; }); const a = await L(); await g.clicks([g.right[0]]); const n = (await L()) - a; eq([(await g.board())[g.right[0]], await g.page.evaluate(() => __sets)], ['C', 1], 'square and saves'); ok(n <= 9, n + ' page measurements (limit 9)'); return n + ' measurements';
+  await g.clicks([g.right[0]]); await wait(160); await g.page.evaluate(() => { __sets = 0; }); const a = await L(); await g.clicks([g.right[0]]); const n = (await L()) - a; eq([(await g.board())[g.right[0]], await g.page.evaluate(() => __sets)], ['C', 1], 'square and saves'); ok(n <= 9, n + ' page measurements (limit 9)'); return n + ' measurements';
 });
 
 (async () => {
