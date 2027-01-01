@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.38.2 (2027-01-01)
+
+- Quick taps no longer zoom the page: double tap zoom is off everywhere, and mini games take no browser gestures.
+- One new check in `tests/run.js` (78 in all).
+
 ## 1.38.1 (2026-12-31)
 
 - A second tap on the same square within 100 ms (`rules.doubleTapGuardMs`) is ignored, so a finger bounce no longer guesses.

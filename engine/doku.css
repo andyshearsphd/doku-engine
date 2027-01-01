@@ -7,6 +7,10 @@
   --bs: min(calc(100vw - 8px), calc(100dvh - 372px - var(--sat) - var(--sab)), 600px);
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+/* quick taps must never zoom the page: nothing allows double tap zoom, and mini games allow no browser gestures at all.
+   :where() has no weight, so anything that sets its own touch-action keeps it */
+:where(*) { touch-action: manipulation; }
+.ministage, .ministage * { touch-action: none; }
 html, body {
   margin: 0; height: 100%; color: var(--ink); font-family: var(--font); font-weight: 700;
   background: var(--bar, #fff1f8);

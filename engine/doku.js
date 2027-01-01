@@ -2286,6 +2286,12 @@ document.addEventListener('visibilitychange', function () {
   if (document.hidden) { saveCur(); pauseTimer(); sleepAudio(); } else { wake(); resumeTimer(); if (current === 'home') { paintHome(); maybeNote(); } checkUpdate(); }
 });
 ['gesturestart', 'gesturechange'].forEach(function (ev) { document.addEventListener(ev, function (e) { e.preventDefault(); }); });
+/* iPhones can still zoom on two quick taps in a mini game: cancel the second one, except on controls that need its click */
+var lastTouchEnd = 0;
+document.addEventListener('touchend', function (e) {
+  var now = Date.now(), quick = now - lastTouchEnd < 350, t = e.target; lastTouchEnd = now;
+  if (quick && e.cancelable && t.closest && t.closest('.ministage') && !t.closest('button, a, input, textarea, select')) e.preventDefault();
+}, { passive: false });
 document.addEventListener('contextmenu', function (e) { if (e.target.tagName !== 'TEXTAREA') e.preventDefault(); });
 
 document.addEventListener('click', function (e) { if (e.target.closest && e.target.closest('.btn, .lv, .iconbtn')) sfx.tap(); });

@@ -544,6 +544,14 @@ check('mini games: they take turns every N levels, wait if the game is closed, a
   eq(g.errs, [], 'script errors'); await g.ctx.close();
   const l = await open({ extra, init, hash: '#mgb', reduce: true }); eq(await popup(l), 'ovNote', 'the test link'); await press(l, '#noteOk'); await wait(200); pile = ((await l.save()) || {}).pile || 0; await l.page.evaluate(() => window.finish({ head: 'H', stars: 3, line: 'l', who: 'x' })); await wait(100); const s = (await l.save()) || {}; eq([s.pile || 0, s.minis || null], [pile, null], 'the test link saves nothing'); eq(l.errs, [], 'script errors');
 });
+check('mini games: quick taps cannot zoom the page', async () => {
+  const extra = ';CONFIG.minis={every:2,again:"Again",done:"Done",short:"short",list:[{id:"a",hash:"mga",title:"A",ask:"go",button:"ok"}]};';
+  const init = 'Object.defineProperty(window,"MINIS",{writable:false,value:{a:function(el){el.innerHTML="<div><div class=pad>x</div><button class=b>y</button></div>"}}});';
+  const g = await open({ extra, init, hash: '#mga', reduce: true }); await press(g, '#noteOk'); await wait(200);
+  const r = await g.page.evaluate(() => { const act = (s) => getComputedStyle(document.querySelector(s)).touchAction, end = (s) => { const e = new Event('touchend', { bubbles: true, cancelable: true }); document.querySelector(s).dispatchEvent(e); return e.defaultPrevented; };
+    return [act('.ministage .pad'), act('.ministage .b'), act('#ovMini'), end('.ministage .pad'), end('.ministage .pad'), end('.ministage .b')]; });
+  eq(r, ['none', 'none', 'manipulation', false, true, false], 'gestures and second taps'); eq(g.errs, [], 'script errors'); await g.ctx.close();
+});
 check('mini games: from puts some of them on a cycle of their own', async () => {
   const one = (id, from) => '{id:"' + id + '",' + (from ? 'from:' + from + ',' : '') + 'title:"' + id.toUpperCase() + '",ask:"go",button:"ok",replay:"R",gift:{hints:1}}';
   const extra = ';CONFIG.minis={every:4,again:"Again",done:"Done",short:"short",list:[' + [one('a'), one('b'), one('c', 6), one('d', 6)].join() + ']};CONFIG.parade={every:0};CONFIG.rescue={every:0};CONFIG.finale={every:0};CONFIG.milestones=[];CONFIG.levels=[];for(var i=0;i<16;i++)CONFIG.levels.push({size:4,maxTier:2});';
